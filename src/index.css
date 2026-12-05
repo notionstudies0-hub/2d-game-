@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --journal-paper: #f3ead3;
+    --journal-paper-aged: #e6dac0;
+    --journal-paper-deep: #d6c5a3;
+    --journal-ink: #2b2118;
+    --journal-ink-muted: #5e4c3a;
+    --journal-brass: #9a7536;
+    --journal-moss: #3f6e40;
+    --journal-mist: #3b727a;
+    --journal-amber: #b86c25;
+    --journal-crimson: #a83328;
+  }
+
+  body {
+    background-color: #201a14;
+    color: var(--journal-ink);
+    font-family: 'Lora', Georgia, Cambria, serif;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+}
+
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-journal {
+  font-family: 'Lora', Georgia, serif;
+}
+
+.font-ledger {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle archival paper texture using layered radial/linear rules (no external images) */
+.journal-sheet {
+  background-color: #f4ebd4;
+  background-image:
+    radial-gradient(rgba(82, 60, 38, 0.05) 1px, transparent 0),
+    linear-gradient(to bottom, rgba(255, 252, 244, 0.45), rgba(214, 196, 160, 0.25));
+  background-size: 14px 14px, 100% 100%;
+  border: 1.5px solid #4a3726;
+  box-shadow:
+    0 6px 18px rgba(20, 14, 8, 0.35),
+    inset 0 0 0 1px rgba(255, 250, 238, 0.6);
+}
+
+.journal-ruled {
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 23px,
+    rgba(74, 55, 38, 0.1) 24px
+  );
+}
+
+.journal-ink-divider {
+  border-color: rgba(58, 43, 30, 0.24);
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Chameleon Capstan",
+  "description": "A tactical fantasy jungle hauling game using pigment-shift capstan winches to guide a heavy cargo barge past treacherous currents, sound-sensitive sentries, and camouflaged predators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
