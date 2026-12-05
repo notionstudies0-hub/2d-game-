@@ -604,7 +604,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           // Level 2 relay zone & predator prompts
           if (state.levelIndex === 1) {
             if (activeCapstan?.id === 'capstan_west' && updatedBarge.progress >= 0.50) {
-              state.objectiveText = `West rope near limit! Switch to Mist, cross the bridge to East Capstan, and press [${formatKeyCode(
+              state.objectiveText = `West rope near limit! Switch to Blue, cross the bridge to East Capstan, and press [${formatKeyCode(
                 a11y.bindings.interact
               )}].`;
             } else if (
@@ -788,20 +788,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         aria-label="Chameleon Capstan Expedition Canvas"
       />
 
-      {/* Mobile Field-Kit Touch Controls (shown on narrow screens & coarse-pointer touchscreens) */}
+      {/* Mobile Field-Kit Touch Controls (shown on narrow screens, coarse-pointer touchscreens & rotated short-landscape phones) */}
       {status === 'playing' && (
         <div
           onContextMenu={e => e.preventDefault()}
-          className="absolute inset-x-0 bottom-2 pb-[env(safe-area-inset-bottom)] pointer-events-none sm:hidden [@media(pointer:coarse)]:flex flex justify-between items-end px-2.5 z-30 select-none"
+          className="absolute inset-x-0 bottom-2 short-landscape:bottom-1.5 pb-[env(safe-area-inset-bottom)] pointer-events-none sm:hidden [@media(pointer:coarse)]:flex short-landscape:flex flex justify-between items-end px-2.5 short-landscape:px-2 z-30 select-none"
         >
           {/* Brass & Paper D-Pad */}
-          <div className="pointer-events-auto journal-sheet rounded-xl p-1.5 flex flex-col items-center gap-1 shadow-lg">
+          <div className="pointer-events-auto journal-sheet rounded-xl p-1.5 short-landscape:p-1 flex flex-col items-center gap-1 shadow-lg">
             <button
               type="button"
               onPointerDown={e => handleTouchDpad(0, -1, e)}
               onPointerUp={() => handleTouchDpad(0, 0)}
               onPointerCancel={() => handleTouchDpad(0, 0)}
-              className="w-11 h-11 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
+              className="w-11 h-11 short-landscape:w-10 short-landscape:h-10 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
               aria-label="Move North"
             >
               ▲
@@ -812,7 +812,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 onPointerDown={e => handleTouchDpad(-1, 0, e)}
                 onPointerUp={() => handleTouchDpad(0, 0)}
                 onPointerCancel={() => handleTouchDpad(0, 0)}
-                className="w-11 h-11 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
+                className="w-11 h-11 short-landscape:w-10 short-landscape:h-10 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
                 aria-label="Move West"
               >
                 ◀
@@ -822,7 +822,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 onPointerDown={e => handleTouchDpad(0, 1, e)}
                 onPointerUp={() => handleTouchDpad(0, 0)}
                 onPointerCancel={() => handleTouchDpad(0, 0)}
-                className="w-11 h-11 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
+                className="w-11 h-11 short-landscape:w-10 short-landscape:h-10 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
                 aria-label="Move South"
               >
                 ▼
@@ -832,7 +832,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 onPointerDown={e => handleTouchDpad(1, 0, e)}
                 onPointerUp={() => handleTouchDpad(0, 0)}
                 onPointerCancel={() => handleTouchDpad(0, 0)}
-                className="w-11 h-11 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
+                className="w-11 h-11 short-landscape:w-10 short-landscape:h-10 rounded-lg bg-[#e6dac0] active:bg-[#4E7D4A] active:text-[#f4ebd4] border border-[#6e553b] text-[#2b2118] font-bold flex items-center justify-center text-xs touch-none"
                 aria-label="Move East"
               >
                 ▶
@@ -841,11 +841,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
 
           {/* Right Action Stamps: Dock & Haul */}
-          <div className="pointer-events-auto flex items-end gap-2">
+          <div className="pointer-events-auto flex items-end gap-2 short-landscape:gap-1.5">
             <button
               type="button"
               onPointerDown={handleTouchInteract}
-              className="w-12 h-12 rounded-xl bg-[#d8e7e8] active:bg-[#3F7982] active:text-[#f4ebd4] border-2 border-[#3F7982] text-[#1d3a3f] font-ledger font-semibold text-xs flex flex-col items-center justify-center shadow-lg touch-none select-none"
+              className="w-12 h-12 short-landscape:w-11 short-landscape:h-11 rounded-xl bg-[#d8e7e8] active:bg-[#3F7982] active:text-[#f4ebd4] border-2 border-[#3F7982] text-[#1d3a3f] font-ledger font-semibold text-xs flex flex-col items-center justify-center shadow-lg touch-none select-none"
               aria-label="Secure Cable at Capstan"
             >
               <span>{formatKeyCode(accessibility.bindings.interact)}</span>
@@ -858,7 +858,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               onPointerUp={handleTouchHaulEnd}
               onPointerLeave={handleTouchHaulEnd}
               onPointerCancel={handleTouchHaulEnd}
-              className="w-16 h-16 rounded-2xl bg-[#4E7D4A] active:bg-[#C2742B] border-2 border-[#2b2118] text-[#f4ebd4] font-display font-bold text-sm flex flex-col items-center justify-center shadow-xl touch-none"
+              className="w-16 h-16 short-landscape:w-14 short-landscape:h-14 rounded-2xl bg-[#4E7D4A] active:bg-[#C2742B] border-2 border-[#2b2118] text-[#f4ebd4] font-display font-bold text-sm short-landscape:text-xs flex flex-col items-center justify-center shadow-xl touch-none"
               aria-label="Hold to Haul Barge"
             >
               <span>Haul</span>

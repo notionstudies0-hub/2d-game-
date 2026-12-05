@@ -18,10 +18,10 @@ export interface PigmentModeSettings {
 
 export const PIGMENT_MODES: Record<PigmentMode, PigmentModeSettings> = {
   MOSS: {
-    name: 'Moss Gouache',
-    shortName: 'Moss',
+    name: 'Green (Moss)',
+    shortName: 'Green',
     symbolLabel: 'Leaf',
-    tagline: 'Balanced torque & moderate rattle',
+    tagline: 'Balanced speed & medium noise',
     haulSpeed: 0.042,
     noiseGenerationRate: 28,
     heatGenerationRate: 14,
@@ -30,13 +30,13 @@ export const PIGMENT_MODES: Record<PigmentMode, PigmentModeSettings> = {
     inkAccent: '#2C4B2A',
     glowColor: 'rgba(78, 125, 74, 0.28)',
     bgBadge: 'bg-[#e1ead7] border-[#4E7D4A] text-[#223821]',
-    description: 'Steady timber-gear drive. Dependable workhorse across calm bends.',
+    description: 'Steady all-around pull with low heat. Best for calm water.',
   },
   MIST: {
-    name: 'Mist Indigo',
-    shortName: 'Mist',
+    name: 'Blue (Mist)',
+    shortName: 'Blue',
     symbolLabel: 'Wave',
-    tagline: 'Quiet winch & river anchor',
+    tagline: 'Quiet & strong wave hold',
     haulSpeed: 0.024,
     noiseGenerationRate: 4,
     heatGenerationRate: 5,
@@ -45,13 +45,13 @@ export const PIGMENT_MODES: Record<PigmentMode, PigmentModeSettings> = {
     inkAccent: '#234A51',
     glowColor: 'rgba(63, 121, 130, 0.28)',
     bgBadge: 'bg-[#d8e7e8] border-[#3F7982] text-[#1d3a3f]',
-    description: 'Hushed pneumatic brake with deep river anchors. Vital near watchful eyes.',
+    description: 'Slow and almost silent. Holds the boat steady against strong waves and near enemies.',
   },
   AMBER: {
-    name: 'Amber Ochre',
-    shortName: 'Amber',
+    name: 'Orange (Amber)',
+    shortName: 'Orange',
     symbolLabel: 'Sun',
-    tagline: 'Max haul · loud & runs hot',
+    tagline: 'Fastest pull · loud & gets hot',
     haulSpeed: 0.082,
     noiseGenerationRate: 75,
     heatGenerationRate: 35,
@@ -60,7 +60,7 @@ export const PIGMENT_MODES: Record<PigmentMode, PigmentModeSettings> = {
     inkAccent: '#7C4514',
     glowColor: 'rgba(194, 116, 43, 0.32)',
     bgBadge: 'bg-[#f3dfc4] border-[#C2742B] text-[#5c320d]',
-    description: 'High-friction resin drive. Pulls hard against surges, but rattles loudly and heats fast.',
+    description: 'Maximum pulling power, but makes loud noise and heats up fast.',
   },
 };
 

@@ -13,6 +13,13 @@ import {
 } from '../game/config';
 import { PigmentStamp } from './PigmentStamp';
 import {
+  StepMoveIllustration,
+  StepDockIllustration,
+  StepHaulIllustration,
+  TouchDpadMiniIcon,
+  StatDots,
+} from './VisualGuideIcons';
+import {
   Play,
   RotateCcw,
   Award,
@@ -21,6 +28,10 @@ import {
   ShieldCheck,
   Compass,
   SlidersHorizontal,
+  Flame,
+  Waves,
+  Gauge,
+  Volume2,
 } from 'lucide-react';
 
 interface TitleModalProps {
@@ -29,95 +40,165 @@ interface TitleModalProps {
   accessibility?: AccessibilitySettings;
 }
 
+const MODE_VISUALS: Record<
+  PigmentMode,
+  {
+    pull: 1 | 2 | 3;
+    quiet: 1 | 2 | 3;
+    trait: string;
+    traitKind: 'steady' | 'waves' | 'heat';
+  }
+> = {
+  MOSS: { pull: 2, quiet: 2, trait: 'Low Heat', traitKind: 'steady' },
+  MIST: { pull: 1, quiet: 3, trait: 'Wave Hold', traitKind: 'waves' },
+  AMBER: { pull: 3, quiet: 1, trait: 'Gets Hot', traitKind: 'heat' },
+};
+
 export const TitleModal: React.FC<TitleModalProps> = ({
   onStart,
   accessibility = DEFAULT_ACCESSIBILITY,
 }) => {
   const { bindings } = accessibility;
+  const modeKeys = [bindings.mode1, bindings.mode2, bindings.mode3];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#1b140d]/85 select-none overflow-y-auto">
-      <div className="max-w-2xl w-full journal-sheet rounded-2xl p-5 sm:p-8 text-[#2b2118] flex flex-col gap-5 relative my-auto">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center short-landscape:items-center justify-center p-2.5 sm:p-5 short-landscape:p-2 bg-[#1b140d]/85 select-none overflow-y-auto modal-scroll">
+      <div className="max-w-2xl short-landscape:max-w-4xl w-full journal-sheet rounded-2xl p-4 sm:p-7 short-landscape:p-3.5 text-[#2b2118] flex flex-col gap-3 sm:gap-4 short-landscape:gap-2.5 relative my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto modal-scroll">
         {/* Corner brass rivet ornaments */}
-        <span className="absolute top-3 left-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
-        <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
-        <span className="absolute bottom-3 left-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
-        <span className="absolute bottom-3 right-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
+        <span className="hidden sm:block short-landscape:hidden absolute top-3 left-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
+        <span className="hidden sm:block short-landscape:hidden absolute top-3 right-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
+        <span className="hidden sm:block short-landscape:hidden absolute bottom-3 left-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
+        <span className="hidden sm:block short-landscape:hidden absolute bottom-3 right-3 w-2 h-2 rounded-full bg-[#9a7536] border border-[#4a3726]" />
 
-        {/* Title Header */}
-        <div className="text-center border-b journal-ink-divider pb-4">
-          <div className="font-ledger text-[11px] text-[#5e4c3a] tracking-wide mb-1 flex items-center justify-center gap-1.5">
+        {/* Title Header & Short Plot */}
+        <div className="text-center border-b journal-ink-divider pb-2.5 sm:pb-3.5 short-landscape:pb-2">
+          <div className="font-ledger text-[11px] text-[#5e4c3a] tracking-wide mb-0.5 flex items-center justify-center gap-1.5">
             <Compass className="w-3.5 h-3.5 text-[#9a7536]" />
-            <span>Field Record G1664 · Expedition Winch Monograph</span>
+            <span>Jungle River Rescue</span>
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#241a12]">
+          <h1 className="font-display text-2xl sm:text-4xl short-landscape:text-2xl font-bold tracking-tight text-[#241a12]">
             Chameleon Capstan
           </h1>
-          <p className="font-journal text-xs sm:text-sm text-[#4a3726] max-w-lg mx-auto mt-1.5 leading-relaxed">
-            Shift botanical pigments inside brass winch capstans to haul a timber cargo barge
-            past surging jungle rapids, acoustic hounds, and hidden riverbank predators.
+          <p className="font-journal text-xs sm:text-sm short-landscape:text-xs text-[#4a3726] max-w-xl mx-auto mt-1 leading-snug">
+            Help the chameleon engineer pull a stranded supply boat upriver past rushing currents,
+            sharp-eared hounds, and hidden predators.
           </p>
         </div>
 
-        {/* Pigment Swatch Guide */}
-        <div>
-          <div className="font-display text-xs font-semibold text-[#5e4c3a] mb-2 text-center">
-            Pigment Drive Swatches
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {(['MOSS', 'MIST', 'AMBER'] as PigmentMode[]).map((mode) => {
-              const cfg = PIGMENT_MODES[mode];
-              return (
-                <div
-                  key={mode}
-                  className={`p-3 rounded-xl border ${cfg.bgBadge} flex flex-col gap-1`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-display font-bold text-sm text-[#241a12]">
-                      {cfg.name}
-                    </span>
-                    <span style={{ color: cfg.inkAccent }}>
-                      <PigmentStamp mode={mode} className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="font-journal text-[11px] font-semibold text-[#2b2118]">
-                    {cfg.tagline}
-                  </div>
-                  <p className="font-journal text-[11px] text-[#4a3726] leading-snug mt-0.5">
-                    {cfg.description}
-                  </p>
+        {/* Main Content: Single Column on Portrait/Desktop, Compact 2-Column on Rotated Phone Landscape */}
+        <div className="flex flex-col gap-3 sm:gap-4 short-landscape:grid short-landscape:grid-cols-12 short-landscape:gap-3 short-landscape:items-stretch">
+          {/* Visual 3-Step Flow */}
+          <div className="short-landscape:col-span-6 flex flex-col justify-between gap-1.5">
+            <div className="font-display text-xs font-semibold text-[#5e4c3a] text-center short-landscape:text-left">
+              How to Play
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 flex-1">
+              {/* Step 1: Move */}
+              <div className="bg-[#ebe0c6] rounded-xl p-2 border border-[#8c7356]/50 flex flex-col items-center justify-between text-center gap-1">
+                <StepMoveIllustration className="w-16 h-10 sm:w-20 sm:h-12 short-landscape:w-14 short-landscape:h-9" />
+                <div className="font-display font-bold text-xs text-[#241a12]">1. Move</div>
+                <div className="flex items-center justify-center min-h-[22px]">
+                  <span className="flex sm:hidden [@media(pointer:coarse)]:flex short-landscape:flex items-center gap-1">
+                    <TouchDpadMiniIcon />
+                  </span>
+                  <span className="hidden sm:inline [@media(pointer:coarse)]:hidden short-landscape:hidden font-ledger text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#f4ebd4] border border-[#8c7356]/50 text-[#2b2118]">
+                    WASD · Tap
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              </div>
 
-        {/* Field Instructions Strip */}
-        <div className="bg-[#ebe0c6] rounded-xl p-3 border border-[#8c7356]/55 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-          <div className="p-1.5 rounded-lg bg-[#f4ebd4] border border-[#8c7356]/35">
-            <span className="block font-ledger text-xs font-bold text-[#2b2118]">
-              WASD · Tap
-            </span>
-            <span className="font-journal text-[11px] text-[#5e4c3a]">Move Engineer</span>
+              {/* Step 2: Dock */}
+              <div className="bg-[#ebe0c6] rounded-xl p-2 border border-[#8c7356]/50 flex flex-col items-center justify-between text-center gap-1">
+                <StepDockIllustration className="w-16 h-10 sm:w-20 sm:h-12 short-landscape:w-14 short-landscape:h-9" />
+                <div className="font-display font-bold text-xs text-[#241a12]">2. Dock</div>
+                <div className="flex items-center justify-center min-h-[22px]">
+                  <span className="flex sm:hidden [@media(pointer:coarse)]:flex short-landscape:flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#d8e7e8] border border-[#3F7982] text-[#1d3a3f] font-ledger text-[10px] font-bold">
+                    Tap Dock
+                  </span>
+                  <span className="hidden sm:inline [@media(pointer:coarse)]:hidden short-landscape:hidden font-ledger text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#d8e7e8] border border-[#3F7982] text-[#1d3a3f]">
+                    [{formatKeyCode(bindings.interact)}] Key
+                  </span>
+                </div>
+              </div>
+
+              {/* Step 3: Haul */}
+              <div className="bg-[#ebe0c6] rounded-xl p-2 border border-[#8c7356]/50 flex flex-col items-center justify-between text-center gap-1">
+                <StepHaulIllustration className="w-16 h-10 sm:w-20 sm:h-12 short-landscape:w-14 short-landscape:h-9" />
+                <div className="font-display font-bold text-xs text-[#241a12]">3. Haul</div>
+                <div className="flex items-center justify-center min-h-[22px]">
+                  <span className="flex sm:hidden [@media(pointer:coarse)]:flex short-landscape:flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#4E7D4A] border border-[#241a12] text-[#f4ebd4] font-ledger text-[10px] font-bold">
+                    Hold Haul
+                  </span>
+                  <span className="hidden sm:inline [@media(pointer:coarse)]:hidden short-landscape:hidden font-ledger text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#4E7D4A] border border-[#241a12] text-[#f4ebd4]">
+                    [{formatKeyCode(bindings.haul)}] Hold
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="p-1.5 rounded-lg bg-[#f4ebd4] border border-[#8c7356]/35">
-            <span className="block font-ledger text-xs font-bold text-[#3F7982]">
-              [{formatKeyCode(bindings.interact)}] Key
-            </span>
-            <span className="font-journal text-[11px] text-[#5e4c3a]">Secure Winch</span>
-          </div>
-          <div className="p-1.5 rounded-lg bg-[#f4ebd4] border border-[#8c7356]/35">
-            <span className="block font-ledger text-xs font-bold text-[#4E7D4A]">
-              [{formatKeyCode(bindings.haul)}] Hold
-            </span>
-            <span className="font-journal text-[11px] text-[#5e4c3a]">Haul Barge</span>
-          </div>
-          <div className="p-1.5 rounded-lg bg-[#f4ebd4] border border-[#8c7356]/35">
-            <span className="block font-ledger text-xs font-bold text-[#9c5316]">
-              [{formatKeyCode(bindings.mode1)}, {formatKeyCode(bindings.mode2)},{' '}
-              {formatKeyCode(bindings.mode3)}]
-            </span>
-            <span className="font-journal text-[11px] text-[#5e4c3a]">Shift Pigment</span>
+
+          {/* Visual Winch Modes */}
+          <div className="short-landscape:col-span-6 flex flex-col justify-between gap-1.5">
+            <div className="font-display text-xs font-semibold text-[#5e4c3a] text-center short-landscape:text-left">
+              Winch Modes (Tap Color to Switch)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 short-landscape:grid-cols-1 gap-1.5 sm:gap-2 short-landscape:gap-1.5 flex-1">
+              {(['MOSS', 'MIST', 'AMBER'] as PigmentMode[]).map((mode, idx) => {
+                const cfg = PIGMENT_MODES[mode];
+                const vis = MODE_VISUALS[mode];
+                return (
+                  <div
+                    key={mode}
+                    className={`p-2 sm:p-2.5 short-landscape:px-2.5 short-landscape:py-1.5 rounded-xl border ${cfg.bgBadge} flex sm:flex-col short-landscape:flex-row items-center sm:items-stretch short-landscape:items-center justify-between gap-2 sm:gap-1.5`}
+                  >
+                    {/* Header: Stamp + Name */}
+                    <div className="flex items-center gap-1.5 sm:justify-between min-w-[72px] short-landscape:min-w-[82px] sm:min-w-0 shrink-0">
+                      <div className="flex items-center gap-1.5">
+                        <span style={{ color: cfg.inkAccent }}>
+                          <PigmentStamp mode={mode} className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="font-display font-bold text-xs sm:text-sm text-[#241a12] leading-tight">
+                          {cfg.shortName}
+                        </span>
+                      </div>
+                      <span className="hidden sm:inline short-landscape:hidden font-ledger text-[10px] font-semibold px-1 rounded bg-[#2b2118]/10 text-[#2b2118]">
+                        [{formatKeyCode(modeKeys[idx])}]
+                      </span>
+                    </div>
+
+                    {/* Visual Meters (Pull / Quiet / Trait Icon) */}
+                    <div className="flex sm:flex-col short-landscape:flex-row items-center sm:items-stretch short-landscape:items-center gap-2 sm:gap-1 short-landscape:gap-2 text-[10px] font-journal text-[#2b2118]">
+                      <div className="flex items-center justify-between gap-1" title="Pull Speed">
+                        <span className="flex items-center gap-0.5 text-[#4a3726]">
+                          <Gauge className="w-3 h-3" />
+                          <span className="hidden sm:inline short-landscape:hidden">Pull</span>
+                        </span>
+                        <StatDots level={vis.pull} fillColor={cfg.inkAccent} />
+                      </div>
+                      <div className="flex items-center justify-between gap-1" title="Quietness">
+                        <span className="flex items-center gap-0.5 text-[#4a3726]">
+                          <Volume2 className="w-3 h-3" />
+                          <span className="hidden sm:inline short-landscape:hidden">Quiet</span>
+                        </span>
+                        <StatDots level={vis.quiet} fillColor={cfg.inkAccent} />
+                      </div>
+                      <div className="flex items-center gap-1 font-semibold sm:pt-0.5 short-landscape:pt-0 whitespace-nowrap">
+                        {vis.traitKind === 'waves' && (
+                          <Waves className="w-3 h-3 text-[#3F7982] shrink-0" />
+                        )}
+                        {vis.traitKind === 'heat' && (
+                          <Flame className="w-3 h-3 text-[#a83328] shrink-0" />
+                        )}
+                        {vis.traitKind === 'steady' && (
+                          <ShieldCheck className="w-3 h-3 text-[#4E7D4A] shrink-0" />
+                        )}
+                        <span>{vis.trait}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -126,11 +207,13 @@ export const TitleModal: React.FC<TitleModalProps> = ({
           type="button"
           onClick={onStart}
           data-start="true"
-          className="w-full py-3.5 rounded-xl bg-[#4E7D4A] hover:bg-[#3f693c] border-2 border-[#241a12] text-[#f4ebd4] font-display font-bold text-base tracking-wide flex items-center justify-center gap-2 shadow-md active:translate-y-px transition-all cursor-pointer"
+          className="w-full py-3 short-landscape:py-2.5 rounded-xl bg-[#4E7D4A] hover:bg-[#3f693c] border-2 border-[#241a12] text-[#f4ebd4] font-display font-bold text-base short-landscape:text-sm tracking-wide flex items-center justify-center gap-2 shadow-md active:translate-y-px transition-all cursor-pointer shrink-0"
         >
           <Play className="w-4 h-4 fill-current" />
           <span>Begin Expedition</span>
-          <span className="font-ledger text-xs opacity-80 ml-1">[Enter]</span>
+          <span className="hidden sm:inline short-landscape:hidden font-ledger text-xs opacity-80 ml-1">
+            [Enter]
+          </span>
         </button>
       </div>
     </div>
@@ -149,9 +232,9 @@ interface PauseModalProps {
 const BINDING_LABELS: Array<{ key: keyof KeyBindings; label: string }> = [
   { key: 'interact', label: 'Secure Rope' },
   { key: 'haul', label: 'Haul (Hold)' },
-  { key: 'mode1', label: 'Moss Pigment' },
-  { key: 'mode2', label: 'Mist Pigment' },
-  { key: 'mode3', label: 'Amber Pigment' },
+  { key: 'mode1', label: 'Green Mode' },
+  { key: 'mode2', label: 'Blue Mode' },
+  { key: 'mode3', label: 'Orange Mode' },
   { key: 'pause', label: 'Pause Log' },
   { key: 'restart', label: 'Restart Sector' },
 ];
@@ -200,8 +283,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   }, [listeningKey, accessibility, onUpdateAccessibility]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1b140d]/85 select-none overflow-y-auto">
-      <div className="max-w-md w-full journal-sheet rounded-2xl p-5 sm:p-6 text-[#2b2118] flex flex-col gap-4 my-auto">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center short-landscape:items-start justify-center p-2.5 sm:p-4 bg-[#1b140d]/85 select-none overflow-y-auto modal-scroll">
+      <div className="max-w-md w-full journal-sheet rounded-2xl p-4 sm:p-6 short-landscape:p-4 text-[#2b2118] flex flex-col gap-3 sm:gap-4 short-landscape:gap-2.5 my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto modal-scroll">
         <div className="text-center border-b journal-ink-divider pb-3">
           <h2 className="font-display text-2xl font-bold text-[#241a12]">
             Expedition Paused
@@ -262,7 +345,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
           <div className="flex items-center justify-between">
             <span className="font-journal font-medium text-[#2b2118]">
-              Pigment Symbol Stamps
+              Mode Icons
             </span>
             <button
               type="button"
@@ -381,8 +464,8 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
   stats,
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1b140d]/85 select-none">
-      <div className="max-w-md w-full journal-sheet rounded-2xl p-6 sm:p-8 text-[#2b2118] flex flex-col gap-5 text-center">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center short-landscape:items-start justify-center p-3 sm:p-4 bg-[#1b140d]/85 select-none overflow-y-auto modal-scroll">
+      <div className="max-w-md w-full journal-sheet rounded-2xl p-5 sm:p-8 short-landscape:p-4 text-[#2b2118] flex flex-col gap-4 sm:gap-5 short-landscape:gap-3 text-center my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto modal-scroll">
         <div className="w-14 h-14 rounded-full bg-[#e1ead7] text-[#2C4B2A] border-2 border-[#4E7D4A] mx-auto flex items-center justify-center">
           <ShieldCheck className="w-7 h-7" />
         </div>
@@ -409,7 +492,7 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
             </div>
           </div>
           <div>
-            <div className="font-journal text-[#5e4c3a]">Pigment Shifts</div>
+            <div className="font-journal text-[#5e4c3a]">Mode Switches</div>
             <div className="font-ledger font-bold text-[#3F7982] text-sm mt-0.5">
               {stats.modeSwitches}
             </div>
@@ -446,8 +529,8 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   stats,
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1b140d]/85 select-none">
-      <div className="max-w-lg w-full journal-sheet rounded-2xl p-6 sm:p-8 text-[#2b2118] flex flex-col gap-5 text-center">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center short-landscape:items-start justify-center p-3 sm:p-4 bg-[#1b140d]/85 select-none overflow-y-auto modal-scroll">
+      <div className="max-w-lg w-full journal-sheet rounded-2xl p-5 sm:p-8 short-landscape:p-4 text-[#2b2118] flex flex-col gap-4 sm:gap-5 short-landscape:gap-3 text-center my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto modal-scroll">
         <div className="w-14 h-14 rounded-full bg-[#f3dfc4] text-[#7c4514] border-2 border-[#C2742B] mx-auto flex items-center justify-center">
           <Award className="w-8 h-8" />
         </div>
@@ -479,7 +562,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             </div>
           </div>
           <div>
-            <div className="font-journal text-[#5e4c3a]">Pigment Shifts</div>
+            <div className="font-journal text-[#5e4c3a]">Mode Switches</div>
             <div className="font-ledger font-bold text-[#4E7D4A] text-sm mt-0.5">
               {stats.modeSwitches}
             </div>
@@ -514,8 +597,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   reason,
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1b140d]/85 select-none">
-      <div className="max-w-md w-full journal-sheet rounded-2xl p-6 sm:p-8 text-[#2b2118] flex flex-col gap-5 text-center">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center short-landscape:items-start justify-center p-3 sm:p-4 bg-[#1b140d]/85 select-none overflow-y-auto modal-scroll">
+      <div className="max-w-md w-full journal-sheet rounded-2xl p-5 sm:p-8 short-landscape:p-4 text-[#2b2118] flex flex-col gap-4 sm:gap-5 short-landscape:gap-3 text-center my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto modal-scroll">
         <div className="w-14 h-14 rounded-full bg-[#f4dad4] text-[#a83328] border-2 border-[#a83328] mx-auto flex items-center justify-center">
           <AlertOctagon className="w-7 h-7" />
         </div>
@@ -548,7 +631,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         </div>
 
         <p className="font-journal text-xs text-[#4a3726] leading-relaxed">
-          Field tip: Shift to <strong>Mist Indigo [2]</strong> to muffle winch rattle when
+          Field tip: Switch to <strong>Blue (Mist) [2]</strong> to stay quiet when
           stalking hounds pass or predator eyes open.
         </p>
 

@@ -236,7 +236,7 @@ export const LEVEL_2_CONFIG: LevelConfig = {
   currentSurgeInterval: 10,
   currentSurgeDuration: 4.0,
   currentSurgeMultiplier: 2.2,
-  tip: 'Haul to ~50% with West Capstan, then cross the bridge to East Capstan. Use Mist mode to sneak past watchful eyes!',
+  tip: 'Haul to ~50% with West Capstan, then cross the bridge to East Capstan. Use Blue mode to sneak past watchful eyes!',
 };
 
 export const LEVELS = [LEVEL_1_CONFIG, LEVEL_2_CONFIG];

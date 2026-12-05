@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant short-landscape (@media (max-height: 520px) and (min-width: 480px));
 
 @layer base {
   :root {
@@ -41,6 +42,11 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+  }
+
+  .modal-scroll {
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
   }
 }
 

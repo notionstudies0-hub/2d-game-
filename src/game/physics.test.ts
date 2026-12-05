@@ -290,6 +290,14 @@ test('Responsive camera fits desktop and zooms portrait mobile with accurate scr
   const mobileWorldCenter = screenToWorld(195, 422, mobileCam);
   assert.ok(Math.abs(mobileWorldCenter.x - mobileCam.x) < 0.01);
   assert.ok(Math.abs(mobileWorldCenter.y - mobileCam.y) < 0.01);
+
+  // Rotated landscape phone (844x390 & 667x375) fits full map horizontally & vertically without clipping
+  const landscapePhoneCam = computeCameraState(844, 390, 640, 360);
+  assert.equal(landscapePhoneCam.isPortrait, false);
+  assert.ok(landscapePhoneCam.zoom > 0.5 && landscapePhoneCam.zoom <= 0.55);
+  const seLandscapeCam = computeCameraState(667, 375, 640, 360);
+  assert.equal(seLandscapeCam.isPortrait, false);
+  assert.ok(seLandscapeCam.zoom > 0.5 && seLandscapeCam.zoom <= 0.53);
 });
 
 test('Level walkable polygons block river water and connect Level 2 platforms across bridge', () => {
