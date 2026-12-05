@@ -782,9 +782,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         aria-label="Chameleon Capstan Expedition Canvas"
       />
 
-      {/* Mobile Field-Kit Touch Controls (shown only on narrow screens during gameplay) */}
+      {/* Mobile Field-Kit Touch Controls (shown on narrow screens & coarse-pointer touchscreens) */}
       {status === 'playing' && (
-        <div className="absolute inset-x-0 bottom-2.5 pointer-events-none sm:hidden flex justify-between items-end px-3 z-30">
+        <div className="absolute inset-x-0 bottom-2 pb-[env(safe-area-inset-bottom)] pointer-events-none sm:hidden [@media(pointer:coarse)]:flex flex justify-between items-end px-2.5 z-30">
           {/* Brass & Paper D-Pad */}
           <div className="pointer-events-auto journal-sheet rounded-xl p-1.5 flex flex-col items-center gap-1 shadow-lg">
             <button

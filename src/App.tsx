@@ -177,7 +177,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="relative w-screen h-screen bg-[#2B2219] flex flex-col items-center justify-center overflow-hidden">
+    <div className="fixed inset-0 w-full h-[100dvh] bg-[#2B2219] flex flex-col items-center justify-center overflow-hidden">
       {/* 2D Canvas Game Simulation Engine */}
       <GameCanvas
         status={status}

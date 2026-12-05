@@ -178,16 +178,16 @@ export const HUD: React.FC<HUDProps> = ({
         </header>
 
         {/* Pinned Field Note Strip */}
-        <div className="max-w-xl bg-[#f4ebd4]/95 border border-[#6e553b]/70 rounded-md px-3 py-1 shadow-sm flex items-center gap-2 text-[11px] sm:text-xs text-[#3b2c1e]">
+        <div className="max-w-xl bg-[#f4ebd4]/95 border border-[#6e553b]/70 rounded-md px-2.5 sm:px-3 py-1 shadow-sm flex items-center gap-2 text-[11px] sm:text-xs text-[#3b2c1e]">
           <Compass className="w-3.5 h-3.5 text-[#9a7536] shrink-0" />
-          <span className="font-journal leading-snug line-clamp-1 sm:line-clamp-none">
+          <span className="font-journal leading-snug line-clamp-2 sm:line-clamp-none">
             {objectiveText}
           </span>
         </div>
       </div>
 
-      {/* Mobile Compact Pigment & Telemetry Strip (clear of 114px-tall D-pad below) */}
-      <div className="flex sm:hidden items-center justify-between gap-2 journal-sheet rounded-xl px-2.5 py-1.5 pointer-events-auto mb-[118px]">
+      {/* Mobile Compact Pigment & Telemetry Strip (clear of D-pad below) */}
+      <div className="flex sm:hidden [@media(pointer:coarse)]:flex items-center justify-between gap-2 journal-sheet rounded-xl px-2 py-1.5 pointer-events-auto mb-[114px]">
         <div className="flex items-center gap-1">
           {(['MOSS', 'MIST', 'AMBER'] as PigmentMode[]).map((mode, idx) => {
             const cfg = PIGMENT_MODES[mode];
@@ -233,7 +233,7 @@ export const HUD: React.FC<HUDProps> = ({
       </div>
 
       {/* Desktop / Tablet Bottom Field-Journal Clusters */}
-      <div className="hidden sm:flex justify-between items-end gap-4 mt-auto">
+      <div className="hidden sm:flex [@media(pointer:coarse)]:hidden justify-between items-end gap-4 mt-auto">
         {/* Left Cluster: Pigment Swatch Tray */}
         <div className="journal-sheet rounded-xl p-2.5 pointer-events-auto flex flex-col gap-1.5 max-w-[355px]">
           <div className="flex items-center justify-between text-xs border-b journal-ink-divider pb-1">
