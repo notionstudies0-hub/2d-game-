@@ -734,11 +734,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     dy: number,
     e?: React.PointerEvent<HTMLButtonElement>
   ) => {
-    if (e && (dx !== 0 || dy !== 0)) {
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // ignore if unsupported
+    if (e) {
+      e.preventDefault();
+      if (dx !== 0 || dy !== 0) {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore if unsupported
+        }
       }
     }
     if (inputManagerRef.current) {
@@ -748,6 +751,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   };
 
   const handleTouchHaulStart = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -764,7 +768,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     }
   };
 
-  const handleTouchInteract = () => {
+  const handleTouchInteract = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
     if (inputManagerRef.current) {
       inputManagerRef.current.virtualInteract = true;
     }
@@ -773,18 +778,22 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full flex items-center justify-center bg-[#2B2219] overflow-hidden"
+      onContextMenu={e => e.preventDefault()}
+      className="relative w-full h-full flex items-center justify-center bg-[#2B2219] overflow-hidden select-none"
     >
       <canvas
         ref={canvasRef}
-        className="w-full h-full block touch-none outline-none"
+        className="w-full h-full block touch-none outline-none select-none"
         tabIndex={0}
         aria-label="Chameleon Capstan Expedition Canvas"
       />
 
       {/* Mobile Field-Kit Touch Controls (shown on narrow screens & coarse-pointer touchscreens) */}
       {status === 'playing' && (
-        <div className="absolute inset-x-0 bottom-2 pb-[env(safe-area-inset-bottom)] pointer-events-none sm:hidden [@media(pointer:coarse)]:flex flex justify-between items-end px-2.5 z-30">
+        <div
+          onContextMenu={e => e.preventDefault()}
+          className="absolute inset-x-0 bottom-2 pb-[env(safe-area-inset-bottom)] pointer-events-none sm:hidden [@media(pointer:coarse)]:flex flex justify-between items-end px-2.5 z-30 select-none"
+        >
           {/* Brass & Paper D-Pad */}
           <div className="pointer-events-auto journal-sheet rounded-xl p-1.5 flex flex-col items-center gap-1 shadow-lg">
             <button
@@ -836,7 +845,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             <button
               type="button"
               onPointerDown={handleTouchInteract}
-              className="w-12 h-12 rounded-xl bg-[#d8e7e8] active:bg-[#3F7982] active:text-[#f4ebd4] border-2 border-[#3F7982] text-[#1d3a3f] font-ledger font-semibold text-xs flex flex-col items-center justify-center shadow-lg touch-none"
+              className="w-12 h-12 rounded-xl bg-[#d8e7e8] active:bg-[#3F7982] active:text-[#f4ebd4] border-2 border-[#3F7982] text-[#1d3a3f] font-ledger font-semibold text-xs flex flex-col items-center justify-center shadow-lg touch-none select-none"
               aria-label="Secure Cable at Capstan"
             >
               <span>{formatKeyCode(accessibility.bindings.interact)}</span>
