@@ -22,6 +22,8 @@ interface HUDProps {
   overheatCooldown: number;
   noiseLevel: number; // 0 to 100
   surgeActive: boolean;
+  surgeWarning?: boolean;
+  surgeCountdown?: number;
   currentSpeed: number;
   lives: number;
   maxLives: number;
@@ -34,6 +36,11 @@ interface HUDProps {
   onRestart: () => void;
   activeCapstanName: string;
   isHauling: boolean;
+  isRecovering?: boolean;
+  isOverRange?: boolean;
+  inEddyLabel?: string | null;
+  activeRangeMin?: number;
+  activeRangeMax?: number;
   accessibility?: AccessibilitySettings;
 }
 
@@ -46,6 +53,8 @@ export const HUD: React.FC<HUDProps> = ({
   overheatCooldown,
   noiseLevel,
   surgeActive,
+  surgeWarning = false,
+  surgeCountdown = 0,
   lives,
   maxLives,
   objectiveText,
@@ -56,9 +65,16 @@ export const HUD: React.FC<HUDProps> = ({
   onPause,
   onRestart,
   activeCapstanName,
+  isRecovering = false,
+  isOverRange = false,
+  inEddyLabel = null,
+  activeRangeMin = 0,
+  activeRangeMax = 1,
   accessibility = DEFAULT_ACCESSIBILITY,
 }) => {
   const progressPercent = Math.round(bargeProgress * 100);
+  const rangeLeftPct = Math.max(0, Math.min(100, activeRangeMin * 100));
+  const rangeWidthPct = Math.max(0, Math.min(100 - rangeLeftPct, (activeRangeMax - activeRangeMin) * 100));
   const { bindings, colorBlindSymbols } = accessibility;
   const modeHotkeys = [bindings.mode1, bindings.mode2, bindings.mode3];
 
@@ -156,8 +172,23 @@ export const HUD: React.FC<HUDProps> = ({
           {/* Center on Desktop & Landscape (order-2), Full-Width 2nd Row on Portrait Mobile (order-3 w-full) */}
           <div className="order-3 sm:order-2 short-landscape:order-2 w-full sm:w-auto short-landscape:w-auto sm:flex-1 short-landscape:flex-1 sm:max-w-md short-landscape:max-w-[230px] sm:mx-4 short-landscape:mx-2">
             <div className="flex justify-between items-baseline text-[11px] sm:text-xs short-landscape:text-[10px] mb-0.5 sm:mb-1 short-landscape:mb-0.5">
-              <span className="font-journal font-semibold text-[#4a3726]">
-                Barge Progress
+              <span className="font-journal font-semibold text-[#4a3726] flex items-center gap-1.5">
+                <span>Barge Progress</span>
+                {isRecovering && (
+                  <span className="font-ledger text-[10px] text-[#9c5316] font-bold">
+                    · Recover 60%
+                  </span>
+                )}
+                {!isRecovering && isOverRange && (
+                  <span className="font-ledger text-[10px] text-[#a83328] font-bold">
+                    · Rope Limit
+                  </span>
+                )}
+                {!isRecovering && !isOverRange && inEddyLabel && (
+                  <span className="hidden sm:inline font-ledger text-[10px] text-[#2F686B] font-semibold">
+                    · {inEddyLabel}
+                  </span>
+                )}
               </span>
               <span className="font-ledger font-bold text-[#2b2118] text-xs sm:text-sm short-landscape:text-[11px]">
                 {progressPercent}%
@@ -165,12 +196,22 @@ export const HUD: React.FC<HUDProps> = ({
             </div>
 
             <div className="w-full h-2 sm:h-3 short-landscape:h-1.5 bg-[#ded1b3] rounded-sm overflow-hidden border border-[#5e4c3a] relative">
+              {/* Active Capstan Station Operating Band */}
               <div
-                className="absolute left-1/2 top-0 bottom-0 w-px bg-[#4a3726]/55 z-10"
-                title="Mid-River Relay Mark (50%)"
+                className="absolute top-0 bottom-0 bg-[#4E7D4A]/20 border-x border-[#4E7D4A]/50 z-0"
+                style={{ left: `${rangeLeftPct}%`, width: `${rangeWidthPct}%` }}
+                title={`Active Station Range (${Math.round(rangeLeftPct)}%–${Math.round(
+                  rangeLeftPct + rangeWidthPct
+                )}%)`}
               />
               <div
-                className="h-full bg-[#3F7982] transition-all duration-150 ease-out"
+                className="absolute left-1/2 top-0 bottom-0 w-px bg-[#4a3726]/45 z-10"
+                title="Mid-River Mark (50%)"
+              />
+              <div
+                className={`h-full transition-all duration-150 ease-out relative z-[5] ${
+                  isRecovering ? 'bg-[#C2742B]' : 'bg-[#3F7982]'
+                }`}
                 style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
               />
             </div>
@@ -224,11 +265,17 @@ export const HUD: React.FC<HUDProps> = ({
           <span className={noiseLevel > 60 ? 'text-[#a83328] font-bold' : 'text-[#4a3726]'}>
             {Math.round(noiseLevel)}dB
           </span>
-          {surgeActive && (
+          {surgeActive ? (
             <span className="text-[#a83328] font-bold underline decoration-[#a83328]">
               Surge
             </span>
-          )}
+          ) : surgeWarning ? (
+            <span className="text-[#9c5316] font-bold">
+              {surgeCountdown.toFixed(1)}s
+            </span>
+          ) : inEddyLabel ? (
+            <span className="text-[#2F686B] font-semibold">Eddy</span>
+          ) : null}
         </div>
       </div>
 
@@ -381,13 +428,21 @@ export const HUD: React.FC<HUDProps> = ({
             className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 border ${
               surgeActive
                 ? 'bg-[#f4dad4] border-[#a83328]'
+                : surgeWarning
+                ? 'bg-[#f3dfc4] border-[#c2742b]'
+                : inEddyLabel
+                ? 'bg-[#d8e7e8] border-[#3F7982]'
                 : 'bg-[#ebe0c6] border-[#8c7356]/50'
             }`}
           >
             <div className="flex items-center gap-2">
               <Waves
                 className={`w-4 h-4 ${
-                  surgeActive ? 'text-[#a83328]' : 'text-[#3F7982]'
+                  surgeActive
+                    ? 'text-[#a83328]'
+                    : surgeWarning
+                    ? 'text-[#9c5316]'
+                    : 'text-[#3F7982]'
                 }`}
               />
               <div className="leading-tight">
@@ -396,18 +451,32 @@ export const HUD: React.FC<HUDProps> = ({
                 </div>
                 <div
                   className={`font-journal font-bold text-xs ${
-                    surgeActive ? 'text-[#a83328]' : 'text-[#2b2118]'
+                    surgeActive
+                      ? 'text-[#a83328]'
+                      : surgeWarning
+                      ? 'text-[#9c5316]'
+                      : 'text-[#2b2118]'
                   }`}
                 >
-                  {surgeActive ? 'Rapids Surging' : 'Steady Flow'}
+                  {surgeActive
+                    ? 'Rapids Surging'
+                    : surgeWarning
+                    ? `Surge Forming (${surgeCountdown.toFixed(1)}s)`
+                    : inEddyLabel
+                    ? `Calm · ${inEddyLabel}`
+                    : 'Steady Flow'}
                 </div>
               </div>
             </div>
 
-            {surgeActive && (
-              <span className="font-ledger text-[11px] font-bold text-[#a83328] flex items-center gap-1">
+            {(surgeActive || surgeWarning) && (
+              <span
+                className={`font-ledger text-[11px] font-bold flex items-center gap-1 ${
+                  surgeActive ? 'text-[#a83328]' : 'text-[#9c5316]'
+                }`}
+              >
                 <AlertTriangle className="w-3.5 h-3.5" />
-                Surge
+                {surgeActive ? 'Surge' : 'Alert'}
               </span>
             )}
           </div>

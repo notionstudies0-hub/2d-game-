@@ -11,13 +11,109 @@ import {
   Footprint,
   Vector2D,
   KeyBindings,
+  LevelTheme,
+  CosmeticItem,
 } from './types';
 import { PIGMENT_MODES, GAME_CONSTANTS, DEFAULT_KEY_BINDINGS, formatKeyCode } from './config';
+import { getPointOnPath } from './physics';
+import { getCosmeticById } from './journal';
 
 const INK_DARK = '#241A12';
 const INK_MID = '#4A3828';
 const INK_FAINT = 'rgba(54, 38, 24, 0.24)';
 const PAPER_BASE = '#EAE0C8';
+
+interface ThemePalette {
+  groundA: string;
+  groundB: string;
+  groundC: string;
+  bankOuter: string;
+  shoal: string;
+  waterTop: string;
+  waterMid: string;
+  waterBot: string;
+  rock: string;
+}
+
+const THEME_PALETTES: Record<LevelTheme, ThemePalette> = {
+  jungle: {
+    groundA: '#D7CEB2',
+    groundB: '#C8C5A2',
+    groundC: '#B8BD99',
+    bankOuter: '#6C6447',
+    shoal: '#B8A67D',
+    waterTop: '#2F686B',
+    waterMid: '#3E7E7C',
+    waterBot: '#26585C',
+    rock: '#8F8773',
+  },
+  fen: {
+    groundA: '#D9D3B8',
+    groundB: '#C5C7A4',
+    groundC: '#B3B995',
+    bankOuter: '#676447',
+    shoal: '#BFB088',
+    waterTop: '#326966',
+    waterMid: '#437C75',
+    waterBot: '#295754',
+    rock: '#8D8974',
+  },
+  reedglass: {
+    groundA: '#D2D3BE',
+    groundB: '#BFC9B1',
+    groundC: '#ACBFA7',
+    bankOuter: '#5D664D',
+    shoal: '#B5B490',
+    waterTop: '#2B686F',
+    waterMid: '#3B7F84',
+    waterBot: '#23555C',
+    rock: '#878E82',
+  },
+  silt: {
+    groundA: '#DFD2B4',
+    groundB: '#D2C29E',
+    groundC: '#C2B38E',
+    bankOuter: '#78684A',
+    shoal: '#CCB98E',
+    waterTop: '#3A6B69',
+    waterMid: '#4B7D78',
+    waterBot: '#2E5957',
+    rock: '#9C9178',
+  },
+  limestone: {
+    groundA: '#D8D7CA',
+    groundB: '#C7CAB9',
+    groundC: '#B7BDA9',
+    bankOuter: '#6B6D5B',
+    shoal: '#C4C0AA',
+    waterTop: '#31656E',
+    waterMid: '#437B82',
+    waterBot: '#27535B',
+    rock: '#A5A396',
+  },
+  chalk: {
+    groundA: '#E1DFD0',
+    groundB: '#CFD3C0',
+    groundC: '#BFC6B1',
+    bankOuter: '#6A6E5A',
+    shoal: '#CECAB5',
+    waterTop: '#2E626B',
+    waterMid: '#3F787E',
+    waterBot: '#255057',
+    rock: '#B2B0A2',
+  },
+  floodgate: {
+    groundA: '#CFCBB8',
+    groundB: '#BEBEAA',
+    groundC: '#ABB29F',
+    bankOuter: '#5B5947',
+    shoal: '#AEA488',
+    waterTop: '#285862',
+    waterMid: '#356D75',
+    waterBot: '#1F4750',
+    rock: '#7E7F74',
+  },
+};
 
 export class GameRenderer {
   private ctx: CanvasRenderingContext2D;
@@ -63,12 +159,13 @@ export class GameRenderer {
     const W = GAME_CONSTANTS.CANVAS_WIDTH;
     const H = GAME_CONSTANTS.CANVAS_HEIGHT;
     const rand = this.seededRandom(level.id * 9187 + 1337);
+    const palette = THEME_PALETTES[level.theme || 'jungle'];
 
-    // 1. Warm Parchment & Mossy Jungle Ground Wash
+    // 1. Warm Parchment & Regional Marsh/Limestone Ground Wash
     const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, '#D7CEB2');
-    bgGrad.addColorStop(0.5, '#C8C5A2');
-    bgGrad.addColorStop(1, '#B8BD99');
+    bgGrad.addColorStop(0, palette.groundA);
+    bgGrad.addColorStop(0.5, palette.groundB);
+    bgGrad.addColorStop(1, palette.groundC);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
@@ -121,6 +218,20 @@ export class GameRenderer {
 
     // 5. Hand-Inked Compass Rose in Bottom-Right Margin
     this.drawCompassRose(ctx, W - 78, H - 72, 28);
+
+    // 6. Cached aged-edge journal vignette & sepia border frame
+    const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.48, W / 2, H / 2, W * 0.72);
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(1, 'rgba(42, 30, 18, 0.28)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(42, 30, 18, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+    ctx.strokeStyle = 'rgba(42, 30, 18, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
   }
 
   private buildRiverEdgePoints(path: Vector2D[], halfWidth: number, jitterAmp: number, seedOffset: number) {
@@ -197,18 +308,20 @@ export class GameRenderer {
       }
     };
 
+    const palette = THEME_PALETTES[level.theme || 'jungle'];
+
     // Outer damp earth & mossy bank wash
-    fillBankLoop(bankSamples, '#6C6447', 'rgba(42, 30, 18, 0.45)', 1.5);
+    fillBankLoop(bankSamples, palette.bankOuter, 'rgba(42, 30, 18, 0.45)', 1.5);
 
     // Sandy gravel shoal border
-    fillBankLoop(shoalSamples, '#B8A67D', 'rgba(54, 40, 24, 0.35)', 1);
+    fillBankLoop(shoalSamples, palette.shoal, 'rgba(54, 40, 24, 0.35)', 1);
 
     // Deep muted river blue-green gouache body
     const riverGrad = ctx.createLinearGradient(0, 220, 0, 560);
-    riverGrad.addColorStop(0, '#2F686B');
-    riverGrad.addColorStop(0.5, '#3E7E7C');
-    riverGrad.addColorStop(1, '#26585C');
-    fillBankLoop(waterSamples, '#347474', INK_DARK, 2.2);
+    riverGrad.addColorStop(0, palette.waterTop);
+    riverGrad.addColorStop(0.5, palette.waterMid);
+    riverGrad.addColorStop(1, palette.waterBot);
+    fillBankLoop(waterSamples, palette.waterMid, INK_DARK, 2.2);
 
     ctx.save();
     // Apply gradient inside water contour
@@ -421,107 +534,38 @@ export class GameRenderer {
 
     level.walkablePolygons.forEach((poly, polyIdx) => {
       if (poly.length < 3) return;
-      const minX = Math.min(...poly.map(p => p.x));
-      const maxX = Math.max(...poly.map(p => p.x));
-      const minY = Math.min(...poly.map(p => p.y));
-      const maxY = Math.max(...poly.map(p => p.y));
-
-      const isBridge = level.id === 2 && polyIdx === 1;
-
-      // Cast ink-hatched drop shadow under wooden structure
-      ctx.fillStyle = 'rgba(28, 20, 12, 0.34)';
-      ctx.beginPath();
-      ctx.roundRect(minX + 4, minY + 9, maxX - minX, maxY - minY, 4);
-      ctx.fill();
-
-      // Timber support pilings along edge
-      ctx.fillStyle = '#4B321F';
-      ctx.strokeStyle = INK_DARK;
-      ctx.lineWidth = 1.6;
-      for (let px = minX + 18; px <= maxX - 18; px += 76) {
-        ctx.beginPath();
-        ctx.arc(px, maxY + 3, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Main weathered timber deck surface
-      const woodGrad = ctx.createLinearGradient(minX, minY, minX, maxY);
-      woodGrad.addColorStop(0, isBridge ? '#987148' : '#8B6540');
-      woodGrad.addColorStop(1, isBridge ? '#7D5935' : '#6E4D2D');
-      ctx.fillStyle = woodGrad;
-      ctx.beginPath();
-      ctx.roundRect(minX, minY, maxX - minX, maxY - minY, 4);
-      ctx.fill();
-
-      // Individual hand-inked plank boards & wood grain
-      const plankW = isBridge ? 18 : 26;
-      for (let x = minX; x < maxX; x += plankW) {
-        const w = Math.min(plankW, maxX - x);
-        // Subtle tonal variation per plank
-        if (rand() > 0.5) {
-          ctx.fillStyle = 'rgba(42, 26, 12, 0.08)';
-          ctx.fillRect(x, minY + 2, w - 1, maxY - minY - 4);
-        }
-
-        // Plank divider
-        ctx.strokeStyle = 'rgba(36, 26, 18, 0.55)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(x, minY);
-        ctx.lineTo(x, maxY);
-        ctx.stroke();
-
-        // Nail/rivet ink dots near top and bottom stringer
-        ctx.fillStyle = '#332316';
-        ctx.fillRect(x + w * 0.45, minY + 7, 2, 2);
-        ctx.fillRect(x + w * 0.45, maxY - 9, 2, 2);
-      }
-
-      // Outer inked timber frame
-      ctx.strokeStyle = INK_DARK;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.roundRect(minX, minY, maxX - minX, maxY - minY, 4);
-      ctx.stroke();
-
-      // Rope suspension bridge handrail cables on Level 2 span
-      if (isBridge) {
-        ctx.strokeStyle = '#B99867';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(minX, minY + 3);
-        ctx.quadraticCurveTo((minX + maxX) / 2, minY + 12, maxX, minY + 3);
-        ctx.moveTo(minX, maxY - 3);
-        ctx.quadraticCurveTo((minX + maxX) / 2, maxY - 12, maxX, maxY - 3);
-        ctx.stroke();
-
-        ctx.strokeStyle = INK_DARK;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-
-      // Mossy tufts creeping onto timber corners
-      ctx.fillStyle = '#4B7242';
-      for (let mx = minX + 20; mx < maxX - 20; mx += 95) {
-        ctx.beginPath();
-        ctx.arc(mx, minY + 2, 4.5, 0, Math.PI);
-        ctx.fill();
-      }
+      const isBridge = level.bridgePolygonIndices
+        ? level.bridgePolygonIndices.includes(polyIdx)
+        : level.id === 2 && polyIdx === 1;
+      // Bridges are drawn dynamically after the barge so boats always glide UNDER bridges!
+      if (isBridge) return;
+      this.drawSingleWalkwayPolygon(ctx, poly, false, rand);
     });
 
-    // Level-specific handwritten map landmarks
+    // Level-specific handwritten map landmarks with soft parchment halo for readability
     ctx.font = 'italic 600 12px Georgia, serif';
-    ctx.fillStyle = 'rgba(42, 30, 18, 0.72)';
     ctx.textAlign = 'center';
-    if (level.id === 1) {
-      ctx.fillText("Surveyor's Pier", 640, 150);
-      ctx.fillText('Shallow Weir', 400, 488);
+    const drawLandmarkText = (text: string, x: number, y: number) => {
+      ctx.strokeStyle = 'rgba(244, 235, 212, 0.78)';
+      ctx.lineWidth = 3.2;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = 'rgba(42, 30, 18, 0.86)';
+      ctx.fillText(text, x, y);
+    };
+
+    if (level.landmarks && level.landmarks.length > 0) {
+      level.landmarks.forEach(lm => {
+        drawLandmarkText(lm.text, lm.x, lm.y);
+      });
+    } else if (level.id === 1) {
+      drawLandmarkText("Surveyor's Pier", 640, 150);
+      drawLandmarkText('Shallow Weir', 400, 488);
     } else {
-      ctx.fillText('West Timber Mill', 330, 110);
-      ctx.fillText('Rope Span', 645, 148);
-      ctx.fillText('East Winch House', 955, 110);
-      ctx.fillText('Briar Path', 640, 660);
+      drawLandmarkText('West Timber Mill', 330, 110);
+      drawLandmarkText('Rope Span', 645, 148);
+      drawLandmarkText('East Winch House', 955, 110);
+      drawLandmarkText('Briar Path', 640, 668);
     }
 
     // Start & Goal Berth Docks
@@ -557,6 +601,155 @@ export class GameRenderer {
     ctx.font = 'bold 10px "IBM Plex Mono", monospace';
     ctx.fillText('SANCTUARY BERTH', level.dockEnd.x + 19, level.dockEnd.y - 54);
 
+    ctx.restore();
+  }
+
+  private drawSingleWalkwayPolygon(
+    ctx: CanvasRenderingContext2D,
+    poly: Vector2D[],
+    isBridge: boolean,
+    rand: () => number
+  ) {
+    const minX = Math.min(...poly.map(p => p.x));
+    const maxX = Math.max(...poly.map(p => p.x));
+    const minY = Math.min(...poly.map(p => p.y));
+    const maxY = Math.max(...poly.map(p => p.y));
+    const width = maxX - minX;
+    const height = maxY - minY;
+    const isVerticalBridge = isBridge && height > width * 1.25;
+
+    // Cast ink-hatched drop shadow under wooden structure
+    ctx.fillStyle = isBridge ? 'rgba(20, 28, 28, 0.36)' : 'rgba(28, 20, 12, 0.34)';
+    ctx.beginPath();
+    ctx.roundRect(minX + 4, minY + (isBridge ? 12 : 9), width, height, 4);
+    ctx.fill();
+
+    // Timber support pilings along edge
+    ctx.fillStyle = '#4B321F';
+    ctx.strokeStyle = INK_DARK;
+    ctx.lineWidth = 1.6;
+    if (isVerticalBridge) {
+      for (let py = minY + 18; py <= maxY - 18; py += 72) {
+        ctx.beginPath();
+        ctx.arc(minX - 2, py, 4.5, 0, Math.PI * 2);
+        ctx.arc(maxX + 2, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else {
+      for (let px = minX + 18; px <= maxX - 18; px += 76) {
+        ctx.beginPath();
+        ctx.arc(px, maxY + 3, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Main weathered timber deck surface
+    const woodGrad = ctx.createLinearGradient(
+      minX,
+      minY,
+      isVerticalBridge ? maxX : minX,
+      isVerticalBridge ? minY : maxY
+    );
+    woodGrad.addColorStop(0, isBridge ? '#987148' : '#8B6540');
+    woodGrad.addColorStop(1, isBridge ? '#7D5935' : '#6E4D2D');
+    ctx.fillStyle = woodGrad;
+    ctx.beginPath();
+    ctx.roundRect(minX, minY, width, height, 4);
+    ctx.fill();
+
+    // Individual hand-inked plank boards & wood grain
+    const plankStep = isBridge ? 18 : 26;
+    if (isVerticalBridge) {
+      for (let y = minY; y < maxY; y += plankStep) {
+        const h = Math.min(plankStep, maxY - y);
+        if (rand() > 0.5) {
+          ctx.fillStyle = 'rgba(42, 26, 12, 0.08)';
+          ctx.fillRect(minX + 2, y, width - 4, h - 1);
+        }
+        ctx.strokeStyle = 'rgba(36, 26, 18, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(minX, y);
+        ctx.lineTo(maxX, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#332316';
+        ctx.fillRect(minX + 7, y + h * 0.45, 2, 2);
+        ctx.fillRect(maxX - 9, y + h * 0.45, 2, 2);
+      }
+    } else {
+      for (let x = minX; x < maxX; x += plankStep) {
+        const w = Math.min(plankStep, maxX - x);
+        if (rand() > 0.5) {
+          ctx.fillStyle = 'rgba(42, 26, 12, 0.08)';
+          ctx.fillRect(x, minY + 2, w - 1, height - 4);
+        }
+        ctx.strokeStyle = 'rgba(36, 26, 18, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, minY);
+        ctx.lineTo(x, maxY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#332316';
+        ctx.fillRect(x + w * 0.45, minY + 7, 2, 2);
+        ctx.fillRect(x + w * 0.45, maxY - 9, 2, 2);
+      }
+    }
+
+    // Outer inked timber frame
+    ctx.strokeStyle = INK_DARK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(minX, minY, width, height, 4);
+    ctx.stroke();
+
+    // Rope suspension bridge handrail cables
+    if (isBridge) {
+      ctx.strokeStyle = '#B99867';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      if (isVerticalBridge) {
+        ctx.moveTo(minX + 3, minY);
+        ctx.quadraticCurveTo(minX + 12, (minY + maxY) / 2, minX + 3, maxY);
+        ctx.moveTo(maxX - 3, minY);
+        ctx.quadraticCurveTo(maxX - 12, (minY + maxY) / 2, maxX - 3, maxY);
+      } else {
+        ctx.moveTo(minX, minY + 3);
+        ctx.quadraticCurveTo((minX + maxX) / 2, minY + 12, maxX, minY + 3);
+        ctx.moveTo(minX, maxY - 3);
+        ctx.quadraticCurveTo((minX + maxX) / 2, maxY - 12, maxX, maxY - 3);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = INK_DARK;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Mossy tufts creeping onto timber corners
+    ctx.fillStyle = '#4B7242';
+    for (let mx = minX + 20; mx < maxX - 20; mx += 95) {
+      ctx.beginPath();
+      ctx.arc(mx, minY + 2, 4.5, 0, Math.PI);
+      ctx.fill();
+    }
+  }
+
+  private drawOverheadSuspensionBridges(level: LevelConfig) {
+    const ctx = this.ctx;
+    ctx.save();
+    const rand = this.seededRandom(level.id * 4099 + 77);
+    level.walkablePolygons.forEach((poly, polyIdx) => {
+      if (poly.length < 3) return;
+      const isBridge = level.bridgePolygonIndices
+        ? level.bridgePolygonIndices.includes(polyIdx)
+        : level.id === 2 && polyIdx === 1;
+      if (!isBridge) return;
+      this.drawSingleWalkwayPolygon(ctx, poly, true, rand);
+    });
     ctx.restore();
   }
 
@@ -601,10 +794,12 @@ export class GameRenderer {
     camera: CameraState,
     dt: number,
     reducedMotion: boolean = false,
-    bindings: KeyBindings = DEFAULT_KEY_BINDINGS
+    bindings: KeyBindings = DEFAULT_KEY_BINDINGS,
+    equippedCosmeticId: string | null = null
   ) {
     this.waterTime += reducedMotion ? dt * 0.25 : dt;
     this.ensureLevelBackdrop(level);
+    const equippedCosmetic = getCosmeticById(equippedCosmeticId);
 
     const ctx = this.ctx;
     const dpr = window.devicePixelRatio || 1;
@@ -639,21 +834,24 @@ export class GameRenderer {
       ctx.drawImage(this.cachedBackdrop, 0, 0);
     }
 
-    // 2. Animated water currents, eddies & shoreline reeds/lilies
+    // 2. Animated water currents, sheltered eddies, surge forecasts & shoreline reeds
     this.drawDynamicRiverEffects(state, level);
 
-    // 3. Footsteps on wooden walkways
+    // 3. Hand-inked cargo barge with wake & equipped boat cosmetics (floats under overhead bridges)
+    this.drawBarge(state.barge, equippedCosmetic);
+
+    // 4. Overhead suspension bridges (drawn above river & barge, beneath player & sentries)
+    this.drawOverheadSuspensionBridges(level);
+
+    // 5. Footsteps on wooden walkways & bridges
     this.drawFootprints(state.footprints);
 
-    // 4. Inked click-to-move destination marker
+    // 6. Inked click-to-move destination marker
     if (state.player.targetMovePos) {
       this.drawInkedTargetMarker(state.player.targetMovePos);
     }
 
-    // 5. Hand-inked cargo barge with wake
-    this.drawBarge(state.barge);
-
-    // 6. Capstan stations & braided hemp rope
+    // 7. Capstan stations & braided hemp rope
     const activeCapstan = state.activeCapstanId
       ? state.capstans.find(c => c.id === state.activeCapstanId) || null
       : null;
@@ -665,27 +863,28 @@ export class GameRenderer {
         state.activeCapstanId === capstan.id,
         state.player,
         state.player.isHauling,
-        bindings
+        bindings,
+        equippedCosmetic
       );
     });
 
-    // 7. Camouflaged predators & thorny dens
+    // 8. Camouflaged predators & thorny dens
     state.predators.forEach(predator => {
       this.drawPredator(predator, state.player);
     });
 
-    // 8. Sound-sensitive sentries
+    // 9. Sound-sensitive sentries
     state.sentries.forEach(sentry => {
       this.drawSentry(sentry, state.noiseLevel);
     });
 
-    // 9. Chameleon engineer
+    // 10. Chameleon engineer
     this.drawPlayer(state, activeCapstan);
 
-    // 10. Gouache & ink particles
+    // 11. Gouache & ink particles
     this.drawParticles(state.particles);
 
-    // 11. Subtle corner hanging ink vines & soft journal edge shadow
+    // 12. Subtle corner hanging ink vines & soft journal edge shadow
     this.drawJournalFrameVines();
 
     // 12. Red ink wash flash when hurt
@@ -703,49 +902,85 @@ export class GameRenderer {
     if (path.length < 2) return;
 
     const isSurge = state.current.surgeActive;
-    const flowSpeed = isSurge ? 44 : 18;
+    const isWarning = Boolean(state.current.surgeWarning) && !isSurge;
+    const flowSpeed = isSurge ? 48 : isWarning ? 30 : 18;
     const offset = (this.waterTime * flowSpeed) % 72;
 
+    // Resolve active surge cross-tilt angle for lateral & alternating surges
+    const cycleIdx = state.current.surgeCycleIndex || 0;
+    let lateralTilt = 0;
+    if (level.surgeDirection === 'lateral_north') lateralTilt = -0.35;
+    else if (level.surgeDirection === 'lateral_south') lateralTilt = 0.35;
+    else if (level.surgeDirection === 'alternating') {
+      lateralTilt = cycleIdx % 2 === 0 ? -0.35 : 0.35;
+    }
+
     ctx.save();
+
+    // Subtle darkening wash over river channel during pre-surge warning or active surge
+    if (isWarning || isSurge) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(path[0].x - 20, path[0].y);
+      for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 92;
+      ctx.strokeStyle = isSurge
+        ? 'rgba(22, 46, 52, 0.22)'
+        : 'rgba(26, 48, 52, 0.14)';
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Animated gouache current lines (downstream = right to left)
     ctx.beginPath();
     ctx.moveTo(path[0].x - 30, path[0].y);
     for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = isSurge ? 3.2 : 2;
-    ctx.strokeStyle = isSurge ? 'rgba(244, 235, 212, 0.58)' : 'rgba(220, 235, 224, 0.28)';
+    ctx.lineWidth = isSurge ? 3.4 : isWarning ? 2.6 : 2;
+    ctx.strokeStyle = isSurge
+      ? 'rgba(244, 235, 212, 0.65)'
+      : isWarning
+      ? 'rgba(235, 196, 128, 0.52)'
+      : 'rgba(220, 235, 224, 0.28)';
     ctx.setLineDash([22, 34]);
     ctx.lineDashOffset = -offset;
     ctx.stroke();
 
-    // Secondary offset current filament
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = isSurge ? 'rgba(230, 165, 95, 0.4)' : 'rgba(186, 214, 206, 0.22)';
+    // Secondary offset foam filament (accelerates & brightens during pre-surge warning)
+    ctx.lineWidth = isSurge ? 2.0 : isWarning ? 1.8 : 1.4;
+    ctx.strokeStyle = isSurge
+      ? 'rgba(230, 165, 95, 0.48)'
+      : isWarning
+      ? 'rgba(240, 214, 152, 0.45)'
+      : 'rgba(186, 214, 206, 0.22)';
     ctx.setLineDash([12, 26]);
     ctx.lineDashOffset = -offset * 1.45;
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Reeds, water lilies, and current arrows per segment
+    // Reeds (lean downstream during warning/surge), water lilies, and current arrows per segment
     for (let i = 0; i < path.length - 1; i++) {
       const p1 = path[i];
       const p2 = path[i + 1];
       const mx = (p1.x + p2.x) / 2;
       const my = (p1.y + p2.y) / 2;
       const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-      const flowAngle = angle + Math.PI;
+      const flowAngle = angle + Math.PI + (isSurge || isWarning ? lateralTilt : 0);
 
-      // Swaying reeds on north shoal
-      ctx.strokeStyle = '#335935';
+      // Swaying reeds on north shoal — lean sharply downstream on pre-surge warning & surge
+      ctx.strokeStyle = isWarning ? '#5D7A42' : '#335935';
       ctx.lineWidth = 1.6;
+      const reedLean = isSurge ? -11 : isWarning ? -7 : 0;
       for (let r = -2; r <= 2; r++) {
         const rx = mx + r * 5;
         const ry = my - 46;
-        const sway = Math.sin(this.waterTime * 2 + i + r) * 3;
+        const sway = reedLean + Math.sin(this.waterTime * (isWarning ? 5 : 2) + i + r) * 3;
         ctx.beginPath();
         ctx.moveTo(rx, ry);
-        ctx.quadraticCurveTo(rx + sway, ry - 12, rx + sway * 1.4, ry - 21);
+        ctx.quadraticCurveTo(rx + sway, ry - 12, rx + sway * 1.4, ry - 20);
         ctx.stroke();
       }
 
@@ -767,19 +1002,72 @@ export class GameRenderer {
       ctx.arc(lx, ly, 3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle inked current chevron
-      const anim = Math.sin(this.waterTime * 3.5 + i) * 6;
+      // Subtle inked current chevron (pulses amber during pre-surge warning, crimson during surge)
+      const anim = Math.sin(this.waterTime * (isSurge ? 5.5 : 3.5) + i) * 6;
       ctx.save();
       ctx.translate(mx + Math.cos(flowAngle) * anim, my + Math.sin(flowAngle) * anim);
       ctx.rotate(flowAngle);
-      ctx.strokeStyle = isSurge ? '#D96443' : 'rgba(243, 234, 211, 0.5)';
-      ctx.lineWidth = isSurge ? 2.4 : 1.6;
+      ctx.strokeStyle = isSurge
+        ? '#D96443'
+        : isWarning
+        ? '#E3A43B'
+        : 'rgba(243, 234, 211, 0.5)';
+      ctx.lineWidth = isSurge ? 2.6 : isWarning ? 2.2 : 1.6;
       ctx.beginPath();
       ctx.moveTo(-4, -5);
       ctx.lineTo(5, 0);
       ctx.lineTo(-4, 5);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Draw sheltered eddy zones above lilypads/reeds so water labels always remain legible
+    if (level.eddyZones && level.eddyZones.length > 0) {
+      level.eddyZones.forEach(eddy => {
+        const midProgress = (eddy.progressMin + eddy.progressMax) / 2;
+        const pt = getPointOnPath(path, midProgress);
+        const isBargeInside =
+          state.barge.progress >= eddy.progressMin &&
+          state.barge.progress <= eddy.progressMax;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.fillStyle = isBargeInside
+          ? 'rgba(138, 198, 178, 0.30)'
+          : 'rgba(176, 214, 198, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 28, pt.angle, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = isBargeInside
+          ? 'rgba(243, 234, 211, 0.85)'
+          : 'rgba(226, 238, 228, 0.52)';
+        ctx.lineWidth = isBargeInside ? 2.2 : 1.5;
+        ctx.setLineDash([6, 5]);
+        ctx.lineDashOffset = -this.waterTime * 10;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 28, pt.angle, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner gentle spiral swirl
+        ctx.setLineDash([4, 6]);
+        ctx.lineDashOffset = this.waterTime * 8;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 26, 16, pt.angle, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const eddyText = eddy.label ? eddy.label.toUpperCase() : 'CALM EDDY';
+        ctx.font = 'bold 9px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(22, 42, 48, 0.82)';
+        ctx.lineWidth = 3.2;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(eddyText, 0, 38);
+        ctx.fillStyle = 'rgba(244, 235, 212, 0.96)';
+        ctx.fillText(eddyText, 0, 38);
+        ctx.restore();
+      });
     }
 
     // Lantern glow on Goal Sanctuary Dock
@@ -845,7 +1133,7 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawBarge(barge: Barge) {
+  private drawBarge(barge: Barge, equippedCosmetic: CosmeticItem | null = null) {
     const ctx = this.ctx;
     ctx.save();
 
@@ -869,8 +1157,12 @@ export class GameRenderer {
     ctx.roundRect(-GAME_CONSTANTS.BARGE_LENGTH / 2, -GAME_CONSTANTS.BARGE_WIDTH / 2 + 5, GAME_CONSTANTS.BARGE_LENGTH, GAME_CONSTANTS.BARGE_WIDTH, 9);
     ctx.fill();
 
-    // Wooden scow hull with pointed bow
-    ctx.fillStyle = '#7C512E';
+    // Wooden scow hull with pointed bow (themed if barge_paint cosmetic equipped)
+    const hullColor =
+      equippedCosmetic?.category === 'barge_paint'
+        ? equippedCosmetic.primaryColor
+        : '#7C512E';
+    ctx.fillStyle = hullColor;
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -882,6 +1174,32 @@ export class GameRenderer {
     ctx.fill();
     ctx.stroke();
 
+    // Dappled camouflage / alder paint accents if barge_paint equipped
+    if (equippedCosmetic?.category === 'barge_paint') {
+      ctx.fillStyle = equippedCosmetic.secondaryColor;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.ellipse(-18, -11, 8, 3.5, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(8, 11, 7, 3, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Gunwale rail stripe / floodline trim cosmetics
+    if (
+      equippedCosmetic?.category === 'barge_trim' ||
+      equippedCosmetic?.category === 'journal_plate'
+    ) {
+      ctx.strokeStyle = equippedCosmetic.primaryColor;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-GAME_CONSTANTS.BARGE_LENGTH / 2 + 3, -GAME_CONSTANTS.BARGE_WIDTH / 2 + 4);
+      ctx.lineTo(GAME_CONSTANTS.BARGE_LENGTH / 2 - 13, -GAME_CONSTANTS.BARGE_WIDTH / 2 + 2.5);
+      ctx.moveTo(-GAME_CONSTANTS.BARGE_LENGTH / 2 + 3, GAME_CONSTANTS.BARGE_WIDTH / 2 - 4);
+      ctx.lineTo(GAME_CONSTANTS.BARGE_LENGTH / 2 - 13, GAME_CONSTANTS.BARGE_WIDTH / 2 - 2.5);
+      ctx.stroke();
+    }
+
     // Deck plank seams
     ctx.strokeStyle = 'rgba(36, 26, 18, 0.45)';
     ctx.lineWidth = 1.1;
@@ -892,17 +1210,57 @@ export class GameRenderer {
       ctx.stroke();
     }
 
+    // Braided stern tiller wrap (if reed-woven tiller cosmetic) or standard tiller
+    if (equippedCosmetic?.motif === 'tiller_braid') {
+      ctx.strokeStyle = equippedCosmetic.secondaryColor;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-GAME_CONSTANTS.BARGE_LENGTH / 2 - 4, 0);
+      ctx.lineTo(-GAME_CONSTANTS.BARGE_LENGTH / 2 + 8, 0);
+      ctx.stroke();
+      ctx.strokeStyle = equippedCosmetic.primaryColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     // Patched olive expedition tarp over cargo
-    ctx.fillStyle = '#587148';
-    ctx.strokeStyle = INK_DARK;
-    ctx.lineWidth = 1.6;
+    const tarpFill =
+      equippedCosmetic?.motif === 'floodgate_canopy'
+        ? '#456A54'
+        : equippedCosmetic?.motif === 'botanical_tarp'
+        ? '#3E6F73'
+        : '#587148';
+    ctx.fillStyle = tarpFill;
+    ctx.strokeStyle =
+      equippedCosmetic?.motif === 'botanical_tarp' ||
+      equippedCosmetic?.motif === 'sedge_border'
+        ? equippedCosmetic.secondaryColor
+        : INK_DARK;
+    ctx.lineWidth = equippedCosmetic?.motif === 'botanical_tarp' ? 2.2 : 1.6;
     ctx.beginPath();
     ctx.roundRect(-24, -12, 38, 24, 3);
     ctx.fill();
     ctx.stroke();
 
-    // Terracotta fabric repair patch + stitched ink lines
-    ctx.fillStyle = '#A65638';
+    // Floodgate canopy ribs & brass crest for Level 25 finale cosmetic
+    if (equippedCosmetic?.motif === 'floodgate_canopy') {
+      ctx.strokeStyle = '#D4AF5A';
+      ctx.lineWidth = 2;
+      [-14, -5, 4].forEach(rx => {
+        ctx.beginPath();
+        ctx.moveTo(rx, -12);
+        ctx.lineTo(rx, 12);
+        ctx.stroke();
+      });
+    }
+
+    // Terracotta fabric repair patch or journal badge on cargo
+    ctx.fillStyle =
+      equippedCosmetic?.category === 'journal_plate'
+        ? equippedCosmetic.primaryColor
+        : '#A65638';
+    ctx.strokeStyle = INK_DARK;
+    ctx.lineWidth = 1.2;
     ctx.fillRect(-10, -8, 11, 9);
     ctx.strokeRect(-10, -8, 11, 9);
 
@@ -915,6 +1273,44 @@ export class GameRenderer {
     ctx.moveTo(-20, 12);
     ctx.lineTo(10, -12);
     ctx.stroke();
+
+    // Stern fluttering surveyor pennant if a pennant cosmetic is equipped
+    if (equippedCosmetic?.category === 'pennant') {
+      const wave = Math.sin(this.waterTime * 6) * 2.5;
+      ctx.save();
+      ctx.translate(-GAME_CONSTANTS.BARGE_LENGTH / 2 + 5, -GAME_CONSTANTS.BARGE_WIDTH / 2 + 5);
+      // Tiny brass mast stub
+      ctx.fillStyle = '#C9A14A';
+      ctx.strokeStyle = INK_DARK;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pennant banner streaming behind stern
+      ctx.fillStyle = equippedCosmetic.primaryColor;
+      ctx.beginPath();
+      ctx.moveTo(0, -1.5);
+      if (equippedCosmetic.motif === 'compass_fork') {
+        ctx.lineTo(-22, -6 + wave);
+        ctx.lineTo(-16, -1 + wave * 0.7);
+        ctx.lineTo(-22, 4 + wave);
+      } else {
+        ctx.quadraticCurveTo(-11, -5 + wave * 0.5, -23, 0 + wave);
+      }
+      ctx.lineTo(0, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Accent stripe / marigold dot
+      ctx.fillStyle = equippedCosmetic.secondaryColor;
+      ctx.beginPath();
+      ctx.arc(-8, wave * 0.3, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Brass bow towing bitt & lantern
     ctx.fillStyle = '#A8823E';
@@ -940,12 +1336,18 @@ export class GameRenderer {
     isActive: boolean,
     player: Player,
     isHauling: boolean,
-    bindings: KeyBindings = DEFAULT_KEY_BINDINGS
+    bindings: KeyBindings = DEFAULT_KEY_BINDINGS,
+    equippedCosmetic: CosmeticItem | null = null
   ) {
     const ctx = this.ctx;
     const modeConfig = PIGMENT_MODES[capstan.mode];
 
     ctx.save();
+
+    const isRecovering =
+      capstan.cableConnected && barge.progress < capstan.activeProgressMin;
+    const isOverRange =
+      capstan.cableConnected && barge.progress > capstan.activeProgressMax;
 
     // 1. Braided Hemp Cable with Pigment Tension Strand
     if (capstan.cableConnected) {
@@ -969,16 +1371,22 @@ export class GameRenderer {
       ctx.stroke();
 
       // Braided hemp rope core
-      ctx.strokeStyle = capstan.isOverheated ? '#B93226' : '#C9AB76';
+      ctx.strokeStyle = capstan.isOverheated
+        ? '#B93226'
+        : isOverRange
+        ? '#D07A3B'
+        : isRecovering
+        ? '#DEC178'
+        : '#C9AB76';
       ctx.lineWidth = isHauling ? 2.8 : 2.2;
       ctx.stroke();
 
       // Pigment-tinted tracer thread when hauling or active
       if (isActive && !capstan.isOverheated) {
-        ctx.strokeStyle = modeConfig.color;
+        ctx.strokeStyle = isRecovering ? '#C2742B' : modeConfig.color;
         ctx.lineWidth = 1.6;
-        ctx.setLineDash([6, 6]);
-        ctx.lineDashOffset = isHauling ? -(this.waterTime * 55) % 12 : 0;
+        ctx.setLineDash(isRecovering ? [4, 7] : [6, 6]);
+        ctx.lineDashOffset = isHauling ? -(this.waterTime * (isRecovering ? 36 : 55)) % 12 : 0;
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -991,8 +1399,11 @@ export class GameRenderer {
     ctx.arc(capstan.x + 3, capstan.y + 5, capstan.radius + 7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Octagonal stone/iron foundation
-    ctx.fillStyle = '#8F897A';
+    // Octagonal stone/iron foundation (Riverstone cosmetic changes base finish)
+    ctx.fillStyle =
+      equippedCosmetic?.motif === 'stone_inlay'
+        ? equippedCosmetic.primaryColor
+        : '#8F897A';
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -1021,6 +1432,10 @@ export class GameRenderer {
     ctx.translate(capstan.x, capstan.y);
     ctx.rotate(capstan.rotation);
 
+    const hasHandleWrap =
+      equippedCosmetic?.motif === 'linen_wrap' ||
+      equippedCosmetic?.motif === 'split_reed_grip';
+
     for (let i = 0; i < 4; i++) {
       ctx.rotate(Math.PI / 2);
       ctx.fillStyle = '#734A28';
@@ -1031,22 +1446,45 @@ export class GameRenderer {
       ctx.fill();
       ctx.stroke();
 
+      if (hasHandleWrap && equippedCosmetic) {
+        ctx.fillStyle = equippedCosmetic.primaryColor;
+        ctx.fillRect(-4, capstan.radius - 2, 8, 8);
+        ctx.strokeStyle = equippedCosmetic.secondaryColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-4, capstan.radius + 2);
+        ctx.lineTo(4, capstan.radius + 2);
+        ctx.stroke();
+      }
+
       // Painted pigment band on handle tip
       ctx.fillStyle = capstan.isOverheated ? '#B93226' : modeConfig.color;
+      ctx.strokeStyle = INK_DARK;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(0, capstan.radius + 9, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Center stamped brass hub
-    ctx.fillStyle = '#C9A14A';
+    // Center stamped brass hub (or Reedglass enamel medallion cosmetic)
+    ctx.fillStyle =
+      equippedCosmetic?.motif === 'hub_medallion'
+        ? equippedCosmetic.primaryColor
+        : '#C9A14A';
     ctx.beginPath();
     ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 1.8;
     ctx.stroke();
+
+    if (equippedCosmetic?.motif === 'hub_medallion') {
+      ctx.fillStyle = equippedCosmetic.secondaryColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
 
@@ -1100,13 +1538,21 @@ export class GameRenderer {
       const haulKey = formatKeyCode(bindings.haul);
       const label = !capstan.cableConnected
         ? `[${interactKey}] Connect Rope`
+        : isOverRange
+        ? 'Rope Limit — Advance Station'
+        : isRecovering && isActive
+        ? `[Hold ${haulKey}] Recover (60%)`
         : isActive
         ? `[Hold ${haulKey}] Haul`
         : `[${interactKey}] Take Winch`;
 
       ctx.font = '600 11px "IBM Plex Mono", monospace';
       const w = ctx.measureText(label).width + 14;
-      ctx.fillStyle = 'rgba(244, 235, 212, 0.94)';
+      ctx.fillStyle = isOverRange
+        ? 'rgba(244, 218, 212, 0.96)'
+        : isRecovering
+        ? 'rgba(243, 223, 196, 0.96)'
+        : 'rgba(244, 235, 212, 0.94)';
       ctx.strokeStyle = INK_DARK;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -2148,24 +2594,7 @@ export class GameRenderer {
 
   private drawJournalFrameVines() {
     const ctx = this.ctx;
-    const W = GAME_CONSTANTS.CANVAS_WIDTH;
-    const H = GAME_CONSTANTS.CANVAS_HEIGHT;
-
     ctx.save();
-    // Soft aged-edge book vignette
-    const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.48, W / 2, H / 2, W * 0.72);
-    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vignette.addColorStop(1, 'rgba(42, 30, 18, 0.28)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, W, H);
-
-    // Thin sepia border frame around map sheet
-    ctx.strokeStyle = 'rgba(42, 30, 18, 0.55)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, W - 8, H - 8);
-    ctx.strokeStyle = 'rgba(42, 30, 18, 0.28)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(10, 10, W - 20, H - 20);
 
     // Swaying inked hanging vines along upper margin
     ctx.strokeStyle = '#2F4E32';

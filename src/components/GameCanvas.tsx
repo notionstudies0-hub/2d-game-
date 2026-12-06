@@ -18,6 +18,7 @@ import { LEVELS } from '../game/levels';
 import {
   updateRiverCurrent,
   updateBargePhysics,
+  findActiveEddy,
   constrainPlayerMovement,
   isPositionWalkable,
   computeCameraState,
@@ -37,6 +38,8 @@ export interface HUDData {
   overheatCooldown: number;
   noiseLevel: number;
   surgeActive: boolean;
+  surgeWarning: boolean;
+  surgeCountdown: number;
   currentSpeed: number;
   lives: number;
   maxLives: number;
@@ -45,6 +48,11 @@ export interface HUDData {
   levelTitle: string;
   activeCapstanName: string;
   isHauling: boolean;
+  isRecovering: boolean;
+  isOverRange: boolean;
+  inEddyLabel: string | null;
+  activeRangeMin: number;
+  activeRangeMax: number;
   stats: GameStats;
 }
 
@@ -58,6 +66,7 @@ interface GameCanvasProps {
   onModeChangedByGame?: (mode: PigmentMode) => void;
   onMuteChangedByGame?: (muted: boolean) => void;
   accessibility?: AccessibilitySettings;
+  equippedCosmeticId?: string | null;
 }
 
 export const GameCanvas: React.FC<GameCanvasProps> = ({
@@ -70,6 +79,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onModeChangedByGame,
   onMuteChangedByGame,
   accessibility = DEFAULT_ACCESSIBILITY,
+  equippedCosmeticId = null,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -89,6 +99,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
   const accessibilityRef = useRef<AccessibilitySettings>(accessibility);
   accessibilityRef.current = accessibility;
+
+  const equippedCosmeticIdRef = useRef<string | null>(equippedCosmeticId);
+  equippedCosmeticIdRef.current = equippedCosmeticId;
+
+  const idleDrawTimerRef = useRef<number>(0);
+  const lastRenderedKeyRef = useRef<string>('');
 
   const statusRef = useRef<GameStatus>(status);
   statusRef.current = status;
@@ -114,6 +130,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const pushHudSnapshot = useCallback((state: GameState) => {
     const levelConfig = LEVELS[state.levelIndex] || LEVELS[0];
     const activeCap = state.capstans.find(c => c.id === state.activeCapstanId);
+    const activeEddy = findActiveEddy(state.barge.progress, levelConfig.eddyZones);
+    const isRecovering = Boolean(
+      activeCap && activeCap.cableConnected && state.barge.progress < activeCap.activeProgressMin
+    );
+    const isOverRange = Boolean(
+      activeCap && activeCap.cableConnected && state.barge.progress > activeCap.activeProgressMax
+    );
     onHudUpdateRef.current({
       bargeProgress: state.barge.progress,
       activeMode: activeCap?.mode || 'MOSS',
@@ -122,6 +145,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       overheatCooldown: activeCap?.overheatCooldown || 0,
       noiseLevel: state.noiseLevel,
       surgeActive: state.current.surgeActive,
+      surgeWarning: Boolean(state.current.surgeWarning),
+      surgeCountdown: state.current.surgeCountdown || 0,
       currentSpeed: state.current.currentStrength,
       lives: state.player.lives,
       maxLives: state.player.maxLives,
@@ -130,6 +155,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       levelTitle: levelConfig.title,
       activeCapstanName: activeCap?.name || 'Station 1',
       isHauling: state.player.isHauling,
+      isRecovering,
+      isOverRange,
+      inEddyLabel: activeEddy?.label ?? null,
+      activeRangeMin: activeCap?.activeProgressMin ?? 0,
+      activeRangeMax: activeCap?.activeProgressMax ?? 1,
       stats: { ...state.stats },
     });
   }, []);
@@ -560,25 +590,33 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           const currentRes = updateRiverCurrent(
             state.current,
             dt,
-            levelConfig.currentSurgeMultiplier
+            levelConfig.currentSurgeMultiplier,
+            levelConfig.surgePreWarningDuration ?? 1.9
           );
           state.current.currentStrength = currentRes.currentStrength;
           state.current.surgeActive = currentRes.surgeActive;
           state.current.surgeTimer = currentRes.surgeTimer;
+          state.current.surgeWarning = currentRes.surgeWarning;
+          state.current.surgeCountdown = currentRes.surgeCountdown;
+          state.current.surgeCycleIndex = currentRes.surgeCycleIndex;
 
           if (currentRes.surgeActive && !prevSurge) {
             soundEngine.playSurgeWhoosh();
             state.stats.surgesSurvived += 1;
           }
 
-          // 9. Barge Physics
+          // 9. Barge Physics (with sheltered eddy dampening)
+          const activeEddy = findActiveEddy(state.barge.progress, levelConfig.eddyZones);
+          state.current.activeEddyLabel = activeEddy?.label ?? null;
+
           const updatedBarge = updateBargePhysics(
             state.barge,
             levelConfig.bargePath,
             isHauling,
             activeCapstan || null,
             state.current.currentStrength,
-            dt
+            dt,
+            levelConfig.eddyZones
           );
           state.barge = updatedBarge;
 
@@ -601,27 +639,46 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             });
           }
 
-          // Level 2 relay zone & predator prompts
-          if (state.levelIndex === 1) {
-            if (activeCapstan?.id === 'capstan_west' && updatedBarge.progress >= 0.50) {
-              state.objectiveText = `West rope near limit! Switch to Blue, cross the bridge to East Capstan, and press [${formatKeyCode(
-                a11y.bindings.interact
-              )}].`;
-            } else if (
-              activeCapstan?.id === 'capstan_east' &&
-              updatedBarge.progress < activeCapstan.activeProgressMin
-            ) {
-              state.objectiveText = `Barge drifted upstream of East rope! Return to West Capstan and press [${formatKeyCode(
-                a11y.bindings.interact
-              )}] to pull it back.`;
-            } else if (
-              activeCapstan?.id === 'capstan_east' &&
-              updatedBarge.progress >= activeCapstan.activeProgressMin
-            ) {
-              state.objectiveText = `East Capstan engaged! Hold [${formatKeyCode(
-                a11y.bindings.haul
-              )}] to haul to Sanctuary Berth — pause when predator eyes open!`;
+          // Multi-capstan relay zone, transfer-recovery, & eddy prompts
+          if (state.capstans.length > 1) {
+            const capIdx = state.capstans.findIndex(c => c.id === state.activeCapstanId);
+            const activeCap = state.capstans[capIdx];
+            if (activeCap) {
+              if (
+                activeCap.activeProgressMax < 1.0 &&
+                updatedBarge.progress >= activeCap.activeProgressMax - 0.02 &&
+                capIdx < state.capstans.length - 1
+              ) {
+                const nextCap = state.capstans[capIdx + 1];
+                state.objectiveText = `Rope near limit! Cross to ${nextCap.name} and press [${formatKeyCode(
+                  a11y.bindings.interact
+                )}] to transfer.`;
+              } else if (
+                activeCap.cableConnected &&
+                activeCap.activeProgressMin > 0 &&
+                updatedBarge.progress < activeCap.activeProgressMin
+              ) {
+                state.objectiveText = `Recovering barge at 60% speed — hold [${formatKeyCode(
+                  a11y.bindings.haul
+                )}] to pull back into ${activeCap.name} range.`;
+              } else if (activeEddy) {
+                state.objectiveText = `Resting in ${activeEddy.label || 'Calm Eddy'} — calm water reduces drift while cooling gear.`;
+              } else if (currentRes.surgeWarning) {
+                state.objectiveText = `Current darkening — surge forming in ${currentRes.surgeCountdown.toFixed(
+                  1
+                )}s! Switch to Blue if needed.`;
+              } else {
+                state.objectiveText = `Engaged with ${activeCap.name}. Hold [${formatKeyCode(
+                  a11y.bindings.haul
+                )}] to haul barge — pause if predator eyes open.`;
+              }
             }
+          } else if (activeEddy) {
+            state.objectiveText = `Resting in ${activeEddy.label || 'Calm Eddy'} — calm water reduces drift.`;
+          } else if (currentRes.surgeWarning) {
+            state.objectiveText = `Current darkening — surge forming in ${currentRes.surgeCountdown.toFixed(
+              1
+            )}s!`;
           }
 
           // 10. Enemy Sentry & Predator AI
@@ -690,7 +747,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           if (state.player.lives > 0 && state.barge.progress >= 0.99) {
             state.stats.bargeDelivered = true;
             soundEngine.playVictoryFanfare();
-            if (state.levelIndex === 0) {
+            if (state.levelIndex < LEVELS.length - 1) {
               onStatusChangeRef.current('level_complete', { ...state.stats });
             } else {
               onStatusChangeRef.current('victory', { ...state.stats });
@@ -698,15 +755,29 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           }
         }
 
-        // Render scene with active responsive camera
-        renderer.render(
-          state,
-          levelConfig,
-          camera,
-          dt,
-          a11y.reducedMotion,
-          a11y.bindings
-        );
+        // Render at full framerate while playing; throttle background canvas redraws when a modal covers it
+        const renderKey = `${state.levelIndex}:${Math.round(vp.width)}x${Math.round(vp.height)}:${
+          equippedCosmeticIdRef.current || ''
+        }:${currentStatus}`;
+        idleDrawTimerRef.current += dt;
+        const shouldRender =
+          currentStatus === 'playing' ||
+          renderKey !== lastRenderedKeyRef.current ||
+          idleDrawTimerRef.current >= 0.16;
+
+        if (shouldRender) {
+          lastRenderedKeyRef.current = renderKey;
+          idleDrawTimerRef.current = 0;
+          renderer.render(
+            state,
+            levelConfig,
+            camera,
+            currentStatus === 'playing' ? dt : 0.05,
+            a11y.reducedMotion,
+            a11y.bindings,
+            equippedCosmeticIdRef.current
+          );
+        }
 
         hudThrottleTimer.current += dt;
         if (hudThrottleTimer.current >= 0.065) {

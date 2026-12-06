@@ -106,6 +106,28 @@ export interface CamouflagePredator {
   lungeAngle?: number;
 }
 
+export type LevelTheme =
+  | 'jungle'
+  | 'fen'
+  | 'reedglass'
+  | 'silt'
+  | 'limestone'
+  | 'chalk'
+  | 'floodgate';
+
+export type SurgeDirection =
+  | 'downstream'
+  | 'lateral_north'
+  | 'lateral_south'
+  | 'alternating';
+
+export interface EddyZone {
+  progressMin: number;
+  progressMax: number;
+  strengthFactor: number; // e.g. 0.25 reduces current to 25% while resting inside
+  label?: string;
+}
+
 export interface RiverCurrent {
   baseStrength: number; // baseline downstream force
   surgeActive: boolean;
@@ -114,6 +136,10 @@ export interface RiverCurrent {
   surgeDuration: number;
   currentStrength: number; // dynamic computed value
   flowDirection: number; // angle
+  surgeWarning?: boolean;
+  surgeCountdown?: number;
+  surgeCycleIndex?: number;
+  activeEddyLabel?: string | null;
 }
 
 export interface Particle {
@@ -133,11 +159,20 @@ export interface LevelConfig {
   id: number;
   title: string;
   subtitle: string;
+  region?: string;
+  phase?: 1 | 2 | 3 | 4;
+  difficultyLabel?: string;
+  theme?: LevelTheme;
   bargePath: Vector2D[];
   dockStart: Vector2D;
   dockEnd: Vector2D;
   playerSpawn: Vector2D;
   walkablePolygons: Vector2D[][]; // Walkway & shore boundary polygons
+  bridgePolygonIndices?: number[]; // Polygon indices rendered as suspension bridges
+  landmarks?: Array<{ text: string; x: number; y: number }>;
+  eddyZones?: EddyZone[];
+  surgePreWarningDuration?: number;
+  surgeDirection?: SurgeDirection;
   capstans: CapstanStation[];
   sentries: SentryEnemy[];
   predators: CamouflagePredator[];
@@ -146,6 +181,63 @@ export interface LevelConfig {
   currentSurgeDuration: number;
   currentSurgeMultiplier: number;
   tip: string;
+}
+
+export type CosmeticCategory =
+  | 'pennant'
+  | 'barge_trim'
+  | 'barge_paint'
+  | 'capstan_finish'
+  | 'journal_plate';
+
+export interface CosmeticItem {
+  id: string;
+  levelNumber: number;
+  name: string;
+  category: CosmeticCategory;
+  description: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  motif: string;
+}
+
+export interface FieldPlateItem {
+  id: string;
+  milestoneLevel: 5 | 10 | 15 | 20 | 25;
+  title: string;
+  specimen: string;
+  region: string;
+  caption: string;
+  palette: [string, string, string];
+}
+
+export interface JournalLevelEntry {
+  levelId: string;
+  levelNumber: number;
+  title: string;
+  region: string;
+  difficultyLabel: string;
+  fieldNote: string;
+  rewardId: string | null;
+  fieldPlateId: string | null;
+}
+
+export interface FieldJournalSave {
+  version: 1;
+  completedLevelIds: string[];
+  unlockedCosmeticIds: string[];
+  unlockedFieldPlateIds: string[];
+  equippedCosmeticId: string | null;
+  records: Record<string, { cleanCrossing?: boolean }>;
+}
+
+export interface CompletionRewardResult {
+  nextSave: FieldJournalSave;
+  isFirstClear: boolean;
+  newlyUnlockedCosmetics: CosmeticItem[];
+  newlyUnlockedPlates: FieldPlateItem[];
+  cleanCrossingEarned: boolean;
 }
 
 export interface GameStats {

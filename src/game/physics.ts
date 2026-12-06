@@ -1,4 +1,4 @@
-import { Vector2D, Barge, RiverCurrent, CapstanStation, CameraState } from './types';
+import { Vector2D, Barge, RiverCurrent, CapstanStation, CameraState, EddyZone } from './types';
 import { PIGMENT_MODES, GAME_CONSTANTS } from './config';
 
 /**
@@ -51,22 +51,56 @@ export function getPointOnPath(path: Vector2D[], progress: number): { x: number;
 }
 
 /**
- * Calculates current river force accounting for surge cycles
+ * Finds the active sheltered eddy zone containing the given barge progress, if any.
+ */
+export function findActiveEddy(
+  bargeProgress: number,
+  eddyZones?: EddyZone[]
+): EddyZone | null {
+  if (!eddyZones || eddyZones.length === 0) return null;
+  for (const eddy of eddyZones) {
+    if (bargeProgress >= eddy.progressMin && bargeProgress <= eddy.progressMax) {
+      return eddy;
+    }
+  }
+  return null;
+}
+
+/**
+ * Calculates current river force accounting for surge cycles and pre-surge warning telegraphs
  */
 export function updateRiverCurrent(
   current: RiverCurrent,
   dt: number,
-  surgeMultiplier: number = 2.4
-): { currentStrength: number; surgeActive: boolean; surgeTimer: number } {
-  let surgeTimer = current.surgeTimer + dt;
-  let surgeActive = false;
-
+  surgeMultiplier: number = 2.4,
+  preWarningDuration: number = 1.9
+): {
+  currentStrength: number;
+  surgeActive: boolean;
+  surgeTimer: number;
+  surgeWarning: boolean;
+  surgeCountdown: number;
+  surgeCycleIndex: number;
+} {
+  const surgeTimer = current.surgeTimer + dt;
   const cycleLength = current.surgeInterval + current.surgeDuration;
-  const inCycle = surgeTimer % cycleLength;
+  const surgeCycleIndex = cycleLength > 0 ? Math.floor(surgeTimer / cycleLength) : 0;
+  const inCycle = cycleLength > 0 ? surgeTimer % cycleLength : 0;
 
-  if (inCycle >= current.surgeInterval) {
-    surgeActive = true;
-  }
+  const surgeActive =
+    current.surgeInterval > 0 &&
+    current.surgeDuration > 0 &&
+    inCycle >= current.surgeInterval;
+
+  const timeUntilSurge = surgeActive
+    ? 0
+    : Math.max(0, current.surgeInterval - inCycle);
+  const surgeWarning =
+    !surgeActive &&
+    current.surgeDuration > 0 &&
+    current.surgeInterval > preWarningDuration &&
+    timeUntilSurge <= preWarningDuration;
+  const surgeCountdown = surgeWarning ? timeUntilSurge : 0;
 
   const currentStrength = surgeActive
     ? current.baseStrength * surgeMultiplier
@@ -76,33 +110,43 @@ export function updateRiverCurrent(
     currentStrength,
     surgeActive,
     surgeTimer,
+    surgeWarning,
+    surgeCountdown,
+    surgeCycleIndex,
   };
 }
 
 /**
- * Computes net progress velocity based on active capstan hauling, current forces, and pigment mode
+ * Computes net progress velocity based on active capstan hauling, current forces,
+ * transfer-recovery range below activeProgressMin, and pigment mode.
  */
 export function calculateNetBargeVelocity(
   isHauling: boolean,
   activeCapstan: CapstanStation | null,
   currentStrength: number,
   bargeProgress: number
-): { netVelocity: number; inActiveZone: boolean; cableSlack: number } {
+): {
+  netVelocity: number;
+  inActiveZone: boolean;
+  isRecovering: boolean;
+  cableSlack: number;
+} {
   if (!activeCapstan || !activeCapstan.cableConnected) {
     // Unconnected backwards drift
     const drift = currentStrength * (1 - GAME_CONSTANTS.PASSIVE_CURRENT_DRIFT);
-    return { netVelocity: -drift, inActiveZone: false, cableSlack: 1 };
+    return { netVelocity: -drift, inActiveZone: false, isRecovering: false, cableSlack: 1 };
   }
 
-  // Check if barge is within this capstan's operating travel zone
+  // Check if barge is within this capstan's normal operating zone or in its upstream transfer-recovery zone
   const inActiveZone =
     bargeProgress >= activeCapstan.activeProgressMin &&
     bargeProgress <= activeCapstan.activeProgressMax;
+  const isRecovering = bargeProgress < activeCapstan.activeProgressMin;
 
-  if (!inActiveZone) {
-    // Outside working zone - cable is over-stretched or slack
+  if (!inActiveZone && !isRecovering) {
+    // Beyond forward working reach - requires handoff to the next capstan
     const drift = currentStrength * 0.8;
-    return { netVelocity: -drift, inActiveZone: false, cableSlack: 1 };
+    return { netVelocity: -drift, inActiveZone: false, isRecovering: false, cableSlack: 1 };
   }
 
   const mode = PIGMENT_MODES[activeCapstan.mode];
@@ -110,23 +154,34 @@ export function calculateNetBargeVelocity(
   if (activeCapstan.isOverheated) {
     // Jammed: cannot haul, but anchor provides partial resistance
     const drift = currentStrength * (1 - mode.currentResistance * 0.6);
-    return { netVelocity: -drift, inActiveZone: true, cableSlack: 0.3 };
+    return { netVelocity: -drift, inActiveZone, isRecovering, cableSlack: 0.3 };
   }
 
   if (isHauling) {
-    const haulPower = mode.haulSpeed;
+    // Transfer-recovery pulls at 60% of normal mode speed until barge re-enters activeProgressMin
+    const haulPower = isRecovering ? mode.haulSpeed * 0.6 : mode.haulSpeed;
     const counterForce = currentStrength * (1 - mode.currentResistance);
     const netVelocity = haulPower - counterForce;
-    return { netVelocity, inActiveZone: true, cableSlack: 0 };
+    return {
+      netVelocity,
+      inActiveZone,
+      isRecovering,
+      cableSlack: isRecovering ? 0.14 : 0,
+    };
   } else {
     // Stationary brake/anchor effect of connected winch
     const drift = currentStrength * (1 - mode.currentResistance * 0.7);
-    return { netVelocity: -drift, inActiveZone: true, cableSlack: 0.1 };
+    return {
+      netVelocity: -drift,
+      inActiveZone,
+      isRecovering,
+      cableSlack: isRecovering ? 0.22 : 0.1,
+    };
   }
 }
 
 /**
- * Updates barge progress and coordinates
+ * Updates barge progress and coordinates (applying sheltered eddy dampening if inside an eddy)
  */
 export function updateBargePhysics(
   barge: Barge,
@@ -134,12 +189,18 @@ export function updateBargePhysics(
   isHauling: boolean,
   activeCapstan: CapstanStation | null,
   currentStrength: number,
-  dt: number
+  dt: number,
+  eddyZones?: EddyZone[]
 ): Barge {
+  const activeEddy = findActiveEddy(barge.progress, eddyZones);
+  const effectiveCurrentStrength = activeEddy
+    ? currentStrength * activeEddy.strengthFactor
+    : currentStrength;
+
   const { netVelocity, cableSlack } = calculateNetBargeVelocity(
     isHauling,
     activeCapstan,
-    currentStrength,
+    effectiveCurrentStrength,
     barge.progress
   );
 

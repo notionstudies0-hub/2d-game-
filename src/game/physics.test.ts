@@ -5,6 +5,7 @@ import {
   calculateNetBargeVelocity,
   updateRiverCurrent,
   updateBargePhysics,
+  findActiveEddy,
   isPointInPolygon,
   isPositionWalkable,
   constrainPlayerMovement,
@@ -14,8 +15,17 @@ import {
 import { updateCapstanState, updateGlobalNoise } from './capstan';
 import { isInVisionCone, updatePredator, updateSentry, updateEnemies } from './enemies';
 import { createInitialGameState } from './session';
-import { LEVEL_1_CONFIG, LEVEL_2_CONFIG } from './levels';
-import { CapstanStation, Player, CamouflagePredator, SentryEnemy } from './types';
+import {
+  LEVEL_1_CONFIG,
+  LEVEL_2_CONFIG,
+  LEVEL_3_CONFIG,
+  LEVEL_13_CONFIG,
+  LEVEL_19_CONFIG,
+  LEVEL_25_CONFIG,
+  LEVELS,
+} from './levels';
+import { PIGMENT_MODES } from './config';
+import { CapstanStation, Player, CamouflagePredator, SentryEnemy, PigmentMode } from './types';
 
 test('path interpolation starts at start waypoint and ends at final waypoint', () => {
   const path = [
@@ -102,6 +112,100 @@ test('MIST mode has higher current resistance against drift', () => {
   assert.ok(mistDrift.netVelocity > amberDrift.netVelocity, 'Mist should resist drift much better than Amber');
 });
 
+test('Capstan Transfer-Recovery pulls at 60% speed below activeProgressMin, resumes 100%, and blocks past max', () => {
+  const eastCapstan: CapstanStation = {
+    id: 'cap_east',
+    name: 'East Station',
+    x: 900,
+    y: 190,
+    radius: 22,
+    interactRadius: 65,
+    mode: 'MOSS',
+    rotation: 0,
+    rotationSpeed: 0,
+    heat: 0,
+    isOverheated: false,
+    overheatCooldown: 0,
+    cableConnected: true,
+    activeProgressMin: 0.35,
+    activeProgressMax: 1.0,
+    cableSlack: 0,
+  };
+
+  const currentStrength = 0.02;
+
+  // Below activeProgressMin while connected => recovery at 60%
+  (['MOSS', 'MIST', 'AMBER'] as PigmentMode[]).forEach(mode => {
+    const cap = { ...eastCapstan, mode };
+    const cfg = PIGMENT_MODES[mode];
+    const recovery = calculateNetBargeVelocity(true, cap, currentStrength, 0.28);
+    assert.equal(recovery.isRecovering, true, `${mode} below min should set isRecovering`);
+    assert.equal(recovery.inActiveZone, false);
+    const expected = cfg.haulSpeed * 0.6 - currentStrength * (1 - cfg.currentResistance);
+    assert.ok(
+      Math.abs(recovery.netVelocity - expected) < 1e-6,
+      `${mode} recovery speed mismatch`
+    );
+    assert.ok(recovery.netVelocity > 0, `${mode} recovery must remain forward-positive`);
+    assert.equal(recovery.cableSlack, 0.14);
+
+    // Stationary while connected below min holds anchor and sets slack=0.22
+    const idleRecovery = calculateNetBargeVelocity(false, cap, currentStrength, 0.28);
+    assert.equal(idleRecovery.isRecovering, true);
+    assert.equal(idleRecovery.cableSlack, 0.22);
+  });
+
+  // Inside activeProgressMin resumes 100% speed automatically
+  const normal = calculateNetBargeVelocity(true, eastCapstan, currentStrength, 0.35);
+  assert.equal(normal.isRecovering, false);
+  assert.equal(normal.inActiveZone, true);
+  assert.equal(normal.cableSlack, 0);
+
+  // Disconnected relay below activeProgressMin cannot recover
+  const disconnected = { ...eastCapstan, cableConnected: false };
+  const noLink = calculateNetBargeVelocity(true, disconnected, currentStrength, 0.28);
+  assert.equal(noLink.isRecovering, false);
+  assert.equal(noLink.inActiveZone, false);
+  assert.ok(noLink.netVelocity < 0);
+
+  // Beyond activeProgressMax still blocks forward haul
+  const capped = { ...eastCapstan, activeProgressMin: 0, activeProgressMax: 0.6 };
+  const overMax = calculateNetBargeVelocity(true, capped, currentStrength, 0.64);
+  assert.equal(overMax.isRecovering, false);
+  assert.equal(overMax.inActiveZone, false);
+  assert.ok(overMax.netVelocity < 0);
+});
+
+test('Sheltered eddy dampening and pre-surge warning telegraphs work as specified', () => {
+  const sampleEddies = [
+    { progressMin: 0.44, progressMax: 0.56, strengthFactor: 0.25, label: 'Central Isle Eddy' },
+  ];
+  const eddy = findActiveEddy(0.5, sampleEddies);
+  assert.ok(eddy !== null);
+  assert.equal(eddy?.label, 'Central Isle Eddy');
+  assert.equal(findActiveEddy(0.2, sampleEddies), null);
+
+  const curState = {
+    baseStrength: 0.02,
+    currentStrength: 0.02,
+    flowDirection: -1 as const,
+    surgeActive: false,
+    surgeTimer: 7.2,
+    surgeInterval: 9.0,
+    surgeDuration: 4.0,
+  };
+  // 1.7s remaining (< 1.9s warning window) triggers pre-surge warning
+  const warnRes = updateRiverCurrent(curState, 0.1, 2.3, 1.9);
+  assert.equal(warnRes.surgeActive, false);
+  assert.equal(warnRes.surgeWarning, true);
+  assert.ok(warnRes.surgeCountdown > 1.5 && warnRes.surgeCountdown < 1.9);
+
+  // Advancing past 9.0s activates surge and clears warning
+  const surgeRes = updateRiverCurrent({ ...curState, surgeTimer: 9.1 }, 0.1, 2.3, 1.9);
+  assert.equal(surgeRes.surgeActive, true);
+  assert.equal(surgeRes.surgeWarning, false);
+});
+
 test('Capstan accumulates heat and overheats when pushed to 100%', () => {
   const capstan: CapstanStation = {
     id: 'c1',
@@ -150,7 +254,7 @@ test('Predator eye state transitions and danger triggers', () => {
 
   const player: Player = {
     x: 220,
-    y: 200, // close to predator (dist = 20 <= 100)
+    y: 200,
     vx: 0,
     vy: 0,
     radius: 16,
@@ -165,7 +269,6 @@ test('Predator eye state transitions and danger triggers', () => {
     targetMovePos: null,
   };
 
-  // Fast forward into HUNTING phase (sleeping=2 + watchful=2 = 4 seconds)
   const dt = 4.2;
   const res = updatePredator(predator, player, true, 50, dt);
   assert.equal(res.predator.state, 'HUNTING');
@@ -174,15 +277,12 @@ test('Predator eye state transitions and danger triggers', () => {
 
 test('Vision cone correctly identifies targets inside and outside angle', () => {
   const origin = { x: 100, y: 100 };
-  const facingAngle = 0; // facing right (+X)
-  const coneAngle = Math.PI / 2; // 90 degree cone
+  const facingAngle = 0;
+  const coneAngle = Math.PI / 2;
   const visionRadius = 150;
 
-  // Directly ahead
   assert.equal(isInVisionCone(origin, facingAngle, coneAngle, visionRadius, { x: 200, y: 100 }), true);
-  // Directly behind
   assert.equal(isInVisionCone(origin, facingAngle, coneAngle, visionRadius, { x: 50, y: 100 }), false);
-  // Too far away
   assert.equal(isInVisionCone(origin, facingAngle, coneAngle, visionRadius, { x: 300, y: 100 }), false);
 });
 
@@ -195,24 +295,19 @@ test('Walkable polygon containment and movement constraint', () => {
   ];
   const walkablePolys = [poly];
 
-  // Inside polygon
   assert.equal(isPointInPolygon({ x: 200, y: 200 }, poly), true);
-  // Outside polygon (e.g. in the river)
   assert.equal(isPointInPolygon({ x: 50, y: 200 }, poly), false);
   assert.equal(isPointInPolygon({ x: 400, y: 200 }, poly), false);
 
-  // Moving inside area succeeds
   const current = { x: 200, y: 200 };
   const delta = { x: 10, y: 10 };
   const newPos = constrainPlayerMovement(current, delta, walkablePolys, 4);
   assert.equal(newPos.x, 210);
   assert.equal(newPos.y, 210);
 
-  // Moving out of boundary is blocked / slides along edge
   const edgePos = { x: 295, y: 200 };
-  const outDelta = { x: 20, y: 10 }; // pushes past x=300
+  const outDelta = { x: 20, y: 10 };
   const constrained = constrainPlayerMovement(edgePos, outDelta, walkablePolys, 4);
-  // Horizontal move is blocked (kept within <= 300), but vertical slide allowed
   assert.ok(constrained.x <= 298);
   assert.equal(constrained.y, 210);
 });
@@ -237,11 +332,9 @@ test('Global noise updates once per frame and decays when idle', () => {
     cableSlack: 0,
   };
 
-  // When hauling with Amber, noise rises
   const haulingNoise = updateGlobalNoise(10, true, capstan, 0.2);
   assert.ok(haulingNoise > 10, 'Hauling in Amber should increase noise');
 
-  // When idle, noise decays exactly once
   const idleNoise = updateGlobalNoise(50, false, capstan, 0.2);
   assert.ok(idleNoise < 50, 'Idle state should decay noise');
 });
@@ -255,7 +348,6 @@ test('createInitialGameState creates fresh isolated state for restart and level 
   s1.stats.elapsedTime = 42.5;
   s1.stats.modeSwitches = 7;
 
-  // Restarting Level 1 produces an unmutated fresh state
   const restarted = createInitialGameState(0);
   assert.equal(restarted.barge.progress, 0);
   assert.equal(restarted.player.lives, 3);
@@ -264,7 +356,6 @@ test('createInitialGameState creates fresh isolated state for restart and level 
   assert.equal(restarted.stats.elapsedTime, 0);
   assert.equal(restarted.stats.modeSwitches, 0);
 
-  // Level 2 starts with West Capstan connected and East Capstan disconnected
   const lvl2 = createInitialGameState(1);
   assert.equal(lvl2.levelIndex, 1);
   assert.equal(lvl2.capstans.length, 2);
@@ -273,7 +364,6 @@ test('createInitialGameState creates fresh isolated state for restart and level 
 });
 
 test('Responsive camera fits desktop and zooms portrait mobile with accurate screenToWorld inverse', () => {
-  // Desktop 1440x900 fits full world cleanly
   const desktopCam = computeCameraState(1440, 900, 640, 360);
   assert.equal(desktopCam.isPortrait, false);
   assert.equal(desktopCam.zoom, 1.125);
@@ -281,17 +371,14 @@ test('Responsive camera fits desktop and zooms portrait mobile with accurate scr
   assert.ok(Math.abs(centerWorld.x - 640) < 0.01);
   assert.ok(Math.abs(centerWorld.y - 360) < 0.01);
 
-  // Portrait phone 390x844 zooms in significantly instead of shrinking to 390/1280 = 0.304
   const mobileCam = computeCameraState(390, 844, 340, 260);
   assert.equal(mobileCam.isPortrait, true);
-  assert.ok(mobileCam.zoom > 0.7, `Mobile zoom (${mobileCam.zoom}) should be > 0.7 for readable portrait playfield`);
+  assert.ok(mobileCam.zoom > 0.7);
 
-  // Screen center maps cleanly back to camera focus point
   const mobileWorldCenter = screenToWorld(195, 422, mobileCam);
   assert.ok(Math.abs(mobileWorldCenter.x - mobileCam.x) < 0.01);
   assert.ok(Math.abs(mobileWorldCenter.y - mobileCam.y) < 0.01);
 
-  // Rotated landscape phone (844x390 & 667x375) fits full map horizontally & vertically without clipping
   const landscapePhoneCam = computeCameraState(844, 390, 640, 360);
   assert.equal(landscapePhoneCam.isPortrait, false);
   assert.ok(landscapePhoneCam.zoom > 0.5 && landscapePhoneCam.zoom <= 0.55);
@@ -301,20 +388,16 @@ test('Responsive camera fits desktop and zooms portrait mobile with accurate scr
 });
 
 test('Level walkable polygons block river water and connect Level 2 platforms across bridge', () => {
-  // Level 1 spawn is walkable, river channel (y=400) is NOT walkable
   assert.equal(isPositionWalkable(LEVEL_1_CONFIG.playerSpawn, LEVEL_1_CONFIG.walkablePolygons), true);
   assert.equal(isPositionWalkable({ x: 640, y: 410 }, LEVEL_1_CONFIG.walkablePolygons), false);
 
-  // Level 2 West -> Bridge -> East path is continuously walkable
   assert.equal(isPositionWalkable({ x: 340, y: 195 }, LEVEL_2_CONFIG.walkablePolygons), true);
   assert.equal(isPositionWalkable({ x: 640, y: 195 }, LEVEL_2_CONFIG.walkablePolygons), true);
   assert.equal(isPositionWalkable({ x: 940, y: 195 }, LEVEL_2_CONFIG.walkablePolygons), true);
-  // Deep river channel below bridge is blocked
   assert.equal(isPositionWalkable({ x: 640, y: 360 }, LEVEL_2_CONFIG.walkablePolygons), false);
 });
 
 test('Full simulation reaches Level 1 completion (>= 99%) and Level 2 requires West-to-East capstan relay', () => {
-  // Simulate Level 1 haul to completion in MOSS mode
   const s1 = createInitialGameState(0);
   const dt = 0.1;
   for (let i = 0; i < 600 && s1.barge.progress < 0.99; i++) {
@@ -339,19 +422,17 @@ test('Full simulation reaches Level 1 completion (>= 99%) and Level 2 requires W
   }
   assert.ok(s1.barge.progress >= 0.99, `Level 1 should complete cleanly, got ${s1.barge.progress}`);
 
-  // Simulate Level 2 relay: West capstan stops hauling past 0.60, East capstan takes over from 0.35..1.0
   const s2 = createInitialGameState(1);
   s2.barge.progress = 0.62;
   const westOnly = calculateNetBargeVelocity(true, s2.capstans[0], 0.015, s2.barge.progress);
   assert.equal(westOnly.inActiveZone, false, 'West capstan cannot haul past 60%');
-  assert.ok(westOnly.netVelocity < 0, 'Barge should not advance with West capstan out of zone');
+  assert.ok(westOnly.netVelocity < 0);
 
-  // Switch active cable to East capstan
   s2.capstans[0].cableConnected = false;
   s2.capstans[1].cableConnected = true;
   const eastReady = calculateNetBargeVelocity(true, s2.capstans[1], 0.015, s2.barge.progress);
-  assert.equal(eastReady.inActiveZone, true, 'East capstan takes over from 35% to 100%');
-  assert.ok(eastReady.netVelocity > 0, 'East capstan should pull barge forward toward 100%');
+  assert.equal(eastReady.inActiveZone, true);
+  assert.ok(eastReady.netVelocity > 0);
 });
 
 test('Sentry tracks acoustic noise origin with earTwitch and predator triggers lungeTimer on strike', () => {
@@ -359,12 +440,10 @@ test('Sentry tracks acoustic noise origin with earTwitch and predator triggers l
   const hound = s2.sentries[0];
   const player = s2.player;
 
-  // High noise from north capstan triggers earTwitch and suspicion turn
   const res = updateSentry(hound, player, 80, { x: hound.x, y: hound.y - 120 }, 0.2);
-  assert.ok((res.sentry.earTwitch || 0) > 0, 'Sentry ears should twitch toward nearby loud noise');
-  assert.ok(res.sentry.noiseOriginAngle !== undefined, 'Sentry should record angle toward sound source');
+  assert.ok((res.sentry.earTwitch || 0) > 0);
+  assert.ok(res.sentry.noiseOriginAngle !== undefined);
 
-  // Predator reaching 100 danger triggers strike lungeTimer
   const pred = {
     ...s2.predators[0],
     state: 'HUNTING' as const,
@@ -374,7 +453,7 @@ test('Sentry tracks acoustic noise origin with earTwitch and predator triggers l
   const nearPlayer = { ...player, x: pred.x + 40, y: pred.y };
   const pRes = updatePredator(pred, nearPlayer, true, 70, 0.2);
   assert.equal(pRes.caughtPlayer, true);
-  assert.ok((pRes.predator.lungeTimer || 0) > 0, 'Predator should animate a lunge on strike');
+  assert.ok((pRes.predator.lungeTimer || 0) > 0);
 });
 
 test('Alerted ground sentry stays constrained to South Bank and never walks over river water', () => {
@@ -383,7 +462,7 @@ test('Alerted ground sentry stays constrained to South Bank and never walks over
     ...s2.sentries[0],
     suspicion: 100,
     isAlerted: true,
-    investigatingPos: { x: 340, y: 190 }, // North capstan across river
+    investigatingPos: { x: 340, y: 190 },
   };
 
   for (let i = 0; i < 30; i++) {
@@ -396,11 +475,8 @@ test('Alerted ground sentry stays constrained to South Bank and never walks over
       LEVEL_2_CONFIG.walkablePolygons
     );
     hound = res.sentry;
-    assert.ok(
-      isPositionWalkable({ x: hound.x, y: hound.y }, LEVEL_2_CONFIG.walkablePolygons),
-      `Hound sentry left walkable land at (${hound.x.toFixed(1)}, ${hound.y.toFixed(1)})`
-    );
-    assert.ok(hound.y >= 550, `Hound sentry crossed onto river water (y=${hound.y.toFixed(1)})`);
+    assert.ok(isPositionWalkable({ x: hound.x, y: hound.y }, LEVEL_2_CONFIG.walkablePolygons));
+    assert.ok(hound.y >= 550);
   }
 });
 
@@ -414,7 +490,6 @@ test('Full end-to-end Sector 2 simulation completes cleanly without damage or so
     let isHauling = false;
 
     if (phase === 'HAUL_WEST') {
-      // Switch West Capstan to MIST during surges so drift/noise stay minimal
       if (activeCap) {
         activeCap.mode = s2.current.surgeActive ? 'MIST' : 'MOSS';
       }
@@ -424,7 +499,6 @@ test('Full end-to-end Sector 2 simulation completes cleanly without damage or so
         phase = 'CROSS_BRIDGE';
       }
     } else if (phase === 'CROSS_BRIDGE') {
-      // Wait cleanly if Canopy Stalker is on the western half facing west, then sprint east to East Capstan
       const canopy = s2.sentries.find(s => s.id === 'sentry_canopy');
       const canopyBlocking =
         canopy && canopy.x < 680 && Math.cos(canopy.facingAngle) < -0.2 && s2.player.x < 520;
@@ -445,7 +519,6 @@ test('Full end-to-end Sector 2 simulation completes cleanly without damage or so
           s2.player.x = next.x;
           s2.player.y = next.y;
         } else {
-          // Connect East Capstan and set MIST so predator & sentries stay calm
           s2.capstans[0].cableConnected = false;
           s2.capstans[1].cableConnected = true;
           s2.capstans[1].mode = 'MIST';
@@ -497,15 +570,137 @@ test('Full end-to-end Sector 2 simulation completes cleanly without damage or so
     s2.sentries = enemyRes.updatedSentries;
     s2.predators = enemyRes.updatedPredators;
 
-    assert.equal(
-      enemyRes.playerCaught,
-      false,
-      `Player should not be caught during clean Sector 2 stealth run (phase=${phase}, progress=${s2.barge.progress.toFixed(2)})`
-    );
+    assert.equal(enemyRes.playerCaught, false);
   }
 
-  assert.equal(phase, 'HAUL_EAST', 'Player should cross bridge and engage East Capstan');
-  assert.ok(s2.barge.progress >= 0.99, `Sector 2 barge should reach 99%+, got ${s2.barge.progress.toFixed(3)}`);
+  assert.equal(phase, 'HAUL_EAST');
+  assert.ok(s2.barge.progress >= 0.99);
 });
 
+test('All 25 campaign levels initialize cleanly, keep capstan relays overlapping, and allow forward recovery under peak surge', () => {
+  assert.equal(LEVELS.length, 25, 'Campaign should have all 25 levels');
 
+  const seenTitles = new Set<string>();
+
+  LEVELS.forEach((lvl, idx) => {
+    assert.equal(lvl.id, idx + 1, `Expected ascending level id ${idx + 1}`);
+    assert.ok(lvl.title.length > 0);
+    seenTitles.add(`${lvl.id}:${lvl.title}`);
+
+    const state = createInitialGameState(idx);
+    assert.equal(state.levelIndex, idx);
+    assert.ok(state.capstans.length >= 1, `Level ${lvl.id} needs at least 1 capstan`);
+    assert.equal(
+      isPositionWalkable(lvl.playerSpawn, lvl.walkablePolygons),
+      true,
+      `Player spawn in Level ${lvl.id} must be walkable`
+    );
+
+    lvl.capstans.forEach(c => {
+      assert.equal(
+        isPositionWalkable({ x: c.x, y: c.y }, lvl.walkablePolygons),
+        true,
+        `Capstan ${c.name} in Level ${lvl.id} must stand on walkable terrain`
+      );
+    });
+    lvl.sentries.forEach(s => {
+      s.patrolPoints.forEach(pt => {
+        assert.equal(
+          isPositionWalkable(pt, lvl.walkablePolygons),
+          true,
+          `Sentry ${s.name} patrol point in Level ${lvl.id} must be walkable`
+        );
+      });
+    });
+
+    assert.equal(lvl.capstans[0].activeProgressMin, 0);
+    assert.equal(lvl.capstans[lvl.capstans.length - 1].activeProgressMax, 1);
+    for (let i = 0; i < lvl.capstans.length - 1; i++) {
+      assert.ok(
+        lvl.capstans[i].activeProgressMax > lvl.capstans[i + 1].activeProgressMin,
+        `Level ${lvl.id} capstan ${i}..${i + 1} relay range must overlap`
+      );
+    }
+
+    const peakCurrent = lvl.currentBaseSpeed * lvl.currentSurgeMultiplier;
+    (['MOSS', 'MIST', 'AMBER'] as PigmentMode[]).forEach(mode => {
+      const sampleCap: CapstanStation = {
+        ...state.capstans[0],
+        mode,
+        cableConnected: true,
+        activeProgressMin: 0.3,
+        activeProgressMax: 0.7,
+      };
+      const recoveryRes = calculateNetBargeVelocity(true, sampleCap, peakCurrent, 0.25);
+      assert.ok(
+        recoveryRes.netVelocity > 0,
+        `Level ${lvl.id} (${mode}) must still recover positively during peak surge ${peakCurrent.toFixed(4)}`
+      );
+    });
+  });
+
+  assert.equal(seenTitles.size, 25);
+
+  assert.ok(
+    LEVEL_13_CONFIG.currentBaseSpeed * LEVEL_13_CONFIG.currentSurgeMultiplier <= 0.025,
+    'Level 13 heat lesson should keep mild surges'
+  );
+  assert.equal(LEVEL_3_CONFIG.capstans.length, 3);
+  assert.equal(LEVEL_19_CONFIG.capstans.length, 3);
+  assert.equal(LEVEL_25_CONFIG.capstans.length, 3);
+});
+
+test('Multi-station relay simulation completes representative Campaign Levels 3, 13, 19, and 25', () => {
+  [LEVEL_3_CONFIG, LEVEL_13_CONFIG, LEVEL_19_CONFIG, LEVEL_25_CONFIG].forEach(lvl => {
+    const state = createInitialGameState(lvl.id - 1);
+    const dt = 0.05;
+    let currentCapIdx = 0;
+
+    for (let step = 0; step < 3600 && state.barge.progress < 0.99; step++) {
+      const activeCap = state.capstans[currentCapIdx];
+      if (
+        currentCapIdx < state.capstans.length - 1 &&
+        state.barge.progress >= activeCap.activeProgressMax - 0.05
+      ) {
+        activeCap.cableConnected = false;
+        currentCapIdx += 1;
+        state.capstans[currentCapIdx].cableConnected = true;
+        state.activeCapstanId = state.capstans[currentCapIdx].id;
+      }
+
+      const cap = state.capstans[currentCapIdx];
+      cap.mode = state.current.surgeActive ? 'MIST' : 'MOSS';
+      const isHauling = !cap.isOverheated && cap.heat < 85;
+
+      state.capstans.forEach(c => {
+        const res = updateCapstanState(c, isHauling && c.id === state.activeCapstanId, dt);
+        Object.assign(c, res.updatedCapstan);
+      });
+
+      const curr = updateRiverCurrent(
+        state.current,
+        dt,
+        lvl.currentSurgeMultiplier,
+        lvl.surgePreWarningDuration ?? 1.9
+      );
+      state.current.currentStrength = curr.currentStrength;
+      state.current.surgeActive = curr.surgeActive;
+      state.current.surgeTimer = curr.surgeTimer;
+
+      state.barge = updateBargePhysics(
+        state.barge,
+        lvl.bargePath,
+        isHauling,
+        cap,
+        state.current.currentStrength,
+        dt,
+        lvl.eddyZones
+      );
+    }
+
+    assert.ok(
+      state.barge.progress >= 0.99,
+      `Level ${lvl.id} (${lvl.title}) should reach completion cleanly, got ${state.barge.progress.toFixed(3)}`
+    );
+  });
+});
